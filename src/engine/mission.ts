@@ -71,5 +71,6 @@ export function submit(m: Mission, p: Progress, world: World, answer: Answer): {
   const step = m.steps[p.step]
   if (!step || step.expects !== answer.kind) return { progress: p, error: null }
   const error = step.check(answer, world)
-  return { progress: error ? (step.miss ? { ...p, spent: p.spent + step.miss } : p) : { ...p, step: p.step + 1, hints: 0 }, error }
+  if (error) return step.miss ? { progress: { ...p, spent: p.spent + step.miss }, error: `${error} (−${step.miss} XP)` } : { progress: p, error }
+  return { progress: { ...p, step: p.step + 1, hints: 0 }, error }
 }

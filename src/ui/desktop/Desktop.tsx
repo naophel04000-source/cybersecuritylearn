@@ -131,7 +131,7 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
   const single = screen.w < 860
   const top = front(wins)?.id
   const content = (id: string) => {
-    if (id === 'terminal') return <TerminalWindow {...{ machine, shell, entries, mark, busy, onRun, onPin }} />
+    if (id === 'terminal') return <TerminalWindow {...{ machine, shell, entries, mark, busy, pinned, onRun, onPin }} />
     if (id === 'browser') return <Browser net={net} device={machine.device} onVisit={onVisit} onFocus={() => raise(id)} pinned={pinned} onPin={onPin} />
     if (id === 'files') return <Files machine={machine} onOpen={(path) => open(`edit:${path}`)} />
     if (id === 'board') return board

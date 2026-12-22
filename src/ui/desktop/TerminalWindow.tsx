@@ -4,9 +4,9 @@ import { Icon } from './icons'
 import type { Line } from '../../engine/terminal'
 
 export type Entry = Line & { prompt?: boolean }
-type Props = { machine: Machine; shell: Shell; entries: Entry[]; mark?: string; busy: boolean; onRun: (cmd: string) => void; onPin?: (key: string, title: string) => void }
+type Props = { machine: Machine; shell: Shell; entries: Entry[]; mark?: string; busy: boolean; pinned: string[]; onRun: (cmd: string) => void; onPin?: (key: string, title: string) => void }
 
-export function TerminalWindow({ machine, shell, entries, mark, busy, onRun, onPin }: Props) {
+export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, onRun, onPin }: Props) {
   const [value, setValue] = useState('')
   /** Nombre de commandes remontées dans l'historique. */
   const [back, setBack] = useState(0)
@@ -58,6 +58,7 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, onRun, onP
   }
 
   const last = machine.history.at(-1)?.replace(/\s+/g, ' ')
+  const key = `$ ${last?.toLowerCase()}`
 
   return (
     <div className="d-term">
@@ -79,7 +80,7 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, onRun, onP
       </form>
       {options.length > 0 && <pre className="d-options">{options.join('   ')}</pre>}
     </div>
-    {onPin && last && <button type="button" className="d-pin" onClick={() => onPin(`$ ${last.toLowerCase()}`, last)}><Icon name="pin" />Épingler la dernière commande</button>}
+    {onPin && last && <button type="button" className="d-pin" disabled={pinned.includes(key)} onClick={() => { onPin(key, last); input.current?.focus({ preventScroll: true }) }}><Icon name="pin" />{pinned.includes(key) ? 'Commande épinglée' : 'Épingler la dernière commande'}</button>}
     </div>
   )
 }

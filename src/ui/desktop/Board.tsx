@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Board as Case, Clue } from '../../engine/mission'
 import { Icon } from './icons'
 
@@ -12,6 +12,13 @@ export function Board({ file, pins, locked, onChange }: Props) {
   const [held, setHeld] = useState<{ side: 'clue' | 'card'; id: string } | null>(null)
   const [strings, setStrings] = useState<string[]>([])
   const root = useRef<HTMLDivElement>(null)
+
+  // Une fiche épinglée depuis une autre fenêtre se montre, même en bas de pile.
+  const count = useRef(pins.cards.length)
+  useEffect(() => {
+    if (pins.cards.length > count.current) root.current!.scrollTop = root.current!.scrollHeight
+    count.current = pins.cards.length
+  }, [pins.cards.length])
 
   useLayoutEffect(() => {
     const el = root.current!
@@ -30,7 +37,9 @@ export function Board({ file, pins, locked, onChange }: Props) {
     draw()
     const watch = new ResizeObserver(draw)
     watch.observe(el)
-    return () => watch.disconnect()
+    // Le mail reste collé en haut pendant le défilement : les fils suivent.
+    el.addEventListener('scroll', draw)
+    return () => { watch.disconnect(); el.removeEventListener('scroll', draw) }
   }, [pins])
 
   function touch(side: 'clue' | 'card', id: string) {

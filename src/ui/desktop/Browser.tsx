@@ -100,7 +100,7 @@ export function Browser({ net, device, onVisit, onFocus, pinned, onPin }: Props)
         <button type="button" aria-label="Accueil" title="Accueil" onClick={() => visit(HOME)}><Icon name="home" /></button>
         <input data-focus aria-label="Adresse" placeholder="Adresse ou recherche" value={text} autoComplete="off" autoCapitalize="off" spellCheck={false} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} />
         {onPin && nav.res?.status === 200 && (
-          <button type="button" className="d-pin" disabled={pinned.includes(page)} onClick={() => onPin(page, nav.res!.html.match(/<h1>(.*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, '') ?? page)}><Icon name="pin" />{pinned.includes(page) ? 'Épinglée' : 'Épingler'}</button>
+          <button type="button" className="d-pin" aria-label={pinned.includes(page) ? 'Épinglée' : 'Épingler'} disabled={pinned.includes(page)} onClick={() => onPin(page, nav.res!.html.match(/<h1>(.*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, '') ?? page)}><Icon name="pin" /><span>{pinned.includes(page) ? 'Épinglée' : 'Épingler'}</span></button>
         )}
       </form>
       {nav.res && <nav className="d-marks" aria-label="Favoris">{links}</nav>}

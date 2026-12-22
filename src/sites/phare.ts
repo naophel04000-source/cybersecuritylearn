@@ -11,12 +11,12 @@ const form = `<form action="/recherche">
   <button>Chercher</button>
 </form>`
 
-/** Texte des pages publiques. Un vrai moteur ne voit pas non plus les pages en .lan. */
+/** Texte des pages publiques, sans celui des images : il faut les regarder. Un vrai moteur ne voit pas non plus les pages en .lan. */
 const pages = () =>
   Object.entries(SITES).filter(([host]) => host.endsWith('.example') && host !== 'phare.example').flatMap(([host, site]) =>
     Object.entries(site).flatMap(([path, html]) => {
       if (typeof html !== 'string') return []
-      const text = html.replace(/<style>[^]*?<\/style>|<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+      const text = html.replace(/<(style|svg)[^]*?<\/\1>|<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
       return [{ url: `http://${host}${path}`, title: html.match(/<h1>(.*?)<\/h1>/)?.[1] ?? host, text }]
     }),
   )
