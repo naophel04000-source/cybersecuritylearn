@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isDone, reward, start, submit, takeHint } from '../engine/mission'
 import { isIp } from '../engine/network'
+import { shell } from '../engine/shell'
 import { GLOSSARY } from '../glossary'
 import { MISSIONS } from '.'
 
@@ -17,6 +18,12 @@ describe.each(MISSIONS)('mission $title', (m) => {
         expect(answer.kind).toBe(step.expects)
         if (answer.kind === 'choice') expect(step.options).toContain(answer.value)
         if (answer.kind === 'select') for (const id of answer.devices) expect(step.choices).toContain(id)
+        if (answer.kind === 'look') expect(step.visit).toBe(answer.device)
+        // Le vrai terminal doit donner exactement le résultat que la mission attend.
+        if (seed < 20 && (answer.kind === 'ping' || answer.kind === 'port')) {
+          const cmd = answer.kind === 'ping' ? `ping ${answer.to}` : `nc -zv ${answer.to} ${answer.port}`
+          expect(shell.execute(shell.create(w.net, w.self), w.net, cmd)[answer.kind]).toMatchObject({ to: answer.to, ok: answer.ok })
+        }
         const result = submit(m, p, w, answer)
         expect(result.error).toBeNull()
         p = result.progress

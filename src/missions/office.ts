@@ -57,3 +57,7 @@ export function checkAddress(answer: Answer, world: World, id: string, wrong: (v
   if (!isIp(value)) return 'Une adresse IP, c’est quatre nombres séparés par des points.'
   return wrong(value)
 }
+
+/** Une option juste, une explication pour chacune des autres. */
+export const checkChoice = (right: string, wrong: Record<string, string>) => (a: Answer) =>
+  a.kind !== 'choice' || a.value === right ? null : wrong[a.value] ?? 'Pas tout à fait. Relis la fiche.'

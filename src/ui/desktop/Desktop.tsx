@@ -36,18 +36,15 @@ const APPS: [string, IconName, string][] = [
   ['plan', 'plan', 'Plan du réseau'],
 ]
 const GAP = 12
-/** Coin bas droit laissé libre pour le ticket de mission. */
-const TICKET = { w: 400, h: 230 }
 
 /** Place d'une fenêtre à l'ouverture, calculée depuis l'écran ; `n` décale les éditeurs. */
 function place(id: string, { w: sw, h: sh }: Size, n = 0): Rect {
   const w = Math.max(sw, 860)
-  const right = Math.max(TICKET.w + GAP, Math.round(w * 0.46))
+  const right = Math.max(412, Math.round(w * 0.46))
   const left = w - right - GAP * 3
   if (id === 'terminal') return { x: GAP, y: GAP, w: left, h: sh - GAP * 2 }
-  if (id === 'plan') return { x: left + GAP * 2, y: GAP, w: right, h: Math.min(sh - TICKET.h - GAP * 2, right * 0.55) }
-  const free = w - TICKET.w - GAP * 2
-  if (id === 'browser') return { x: 36, y: 32, w: Math.min(free - 24, 980), h: Math.min(sh - 48, 760) }
+  if (id === 'plan') return { x: left + GAP * 2, y: GAP, w: right, h: Math.min(sh - GAP * 2, right * 0.5 + 48) }
+  if (id === 'browser') return { x: 36, y: 32, w: Math.min(w - 72, 980), h: Math.min(sh - 44, 760) }
   const shift = id === 'files' ? 0 : 36 + (n % 4) * 28
   return { x: 64 + shift, y: 56 + shift, w: 440, h: 340 }
 }

@@ -4,7 +4,8 @@ import { GLOSSARY } from '../glossary'
 
 /** `code` devient du code, [terme] un mot cliquable. */
 function Rich({ text, onTerm }: { text: string; onTerm: (term: string) => void }) {
-  return text.split(/(`[^`]+`|\[[^\]]+\])/).map((part, i) => {
+  // Une ponctuation double ne commence jamais une ligne.
+  return text.replace(/ (?=[:;?!»])|(?<=«) /g, '\u00a0').split(/(`[^`]+`|\[[^\]]+\])/).map((part, i) => {
     const inner = part.slice(1, -1)
     if (part.startsWith('`')) return <code key={i}>{inner}</code>
     if (part.startsWith('[')) return <button key={i} type="button" className="term" onClick={() => onTerm(inner)}>{inner}</button>
@@ -12,9 +13,9 @@ function Rich({ text, onTerm }: { text: string; onTerm: (term: string) => void }
   })
 }
 
-type Props = { mission: Mission; progress: Progress; away: boolean; error: string | null; canSubmit: boolean; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void }
+type Props = { mission: Mission; progress: Progress; away: boolean; table?: string[][]; error: string | null; canSubmit: boolean; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void }
 
-export function Ticket({ mission, progress, away, error, canSubmit, onHint, onSubmit, onChoose }: Props) {
+export function Ticket({ mission, progress, away, table, error, canSubmit, onHint, onSubmit, onChoose }: Props) {
   const [term, setTerm] = useState<string | null>(null)
   const [folded, setFolded] = useState(false)
   const step = mission.steps[progress.step]!
@@ -23,21 +24,31 @@ export function Ticket({ mission, progress, away, error, canSubmit, onHint, onSu
   return (
     <section className="ticket" data-folded={folded || undefined} aria-label="Ticket en cours">
       <button type="button" className="fold" aria-expanded={!folded} onClick={() => setFolded(!folded)}>{folded ? 'Ouvrir' : 'Réduire'}</button>
+      <div className="brief">
       <ol className="steps" aria-label={`Étape ${progress.step + 1} sur ${mission.steps.length}`}>
         {mission.steps.map((_, i) => <li key={i} data-state={i < progress.step ? 'done' : i === progress.step ? 'now' : 'todo'} />)}
       </ol>
       <p className="say"><b>Inès</b> <Rich text={step.say} onTerm={setTerm} /></p>
       <h1><Rich text={step.goal} onTerm={setTerm} /></h1>
+      </div>
+      {table && (
+        <table>
+          <thead><tr>{table[0]!.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
+          <tbody>{table.slice(1).map((row) => <tr key={row[0]}>{row.map((c, i) => (i ? <td key={i}>{c}</td> : <th key={i}>{c}</th>))}</tr>)}</tbody>
+        </table>
+      )}
+      <div className="reply">
       <div className="notes" aria-live="polite">
         {term && <p>{GLOSSARY[term]}</p>}
         {!term && error && <p className="error">{error}</p>}
-        {!term && progress.hints > 0 && <p>{step.hints[progress.hints - 1]}</p>}
+        {!term && progress.hints > 0 && <p><Rich text={step.hints[progress.hints - 1]!} onTerm={setTerm} /></p>}
       </div>
       {away && <p className="away">Clique sur ton poste pour t’y asseoir.</p>}
-      {step.options && <div className="options">{step.options.map((o) => <button key={o} type="button" onClick={() => onChoose(o)}>{o}</button>)}</div>}
+      {step.options && <div className="options">{step.options.map((o) => <button key={o} type="button" onClick={() => onChoose(o)}>{o.replace(/ (?=[:;?!»])/g, '\u00a0')}</button>)}</div>}
       <div className="actions">
         {step.expects === 'select' && !step.single && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Valider</button>}
         {next && <button type="button" onClick={onHint}>{progress.hints === 2 ? 'Solution' : 'Indice'} (−{next} XP)</button>}
+      </div>
       </div>
     </section>
   )

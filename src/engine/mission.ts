@@ -1,13 +1,15 @@
 import type { Network } from './network'
 import type { Mark } from './terminal'
 
-export type World = { net: Network; self: string }
+/** `plan` : adresses affichées sur le plan quand il n'est plus à jour. */
+export type World = { net: Network; self: string; plan?: Record<string, string> }
 export type Answer =
   | { kind: 'label'; device: string; value: string }
   | { kind: 'select'; devices: string[] }
   | { kind: 'ping'; to: string; ok: boolean }
   | { kind: 'port'; to: string; port: number; ok: boolean }
   | { kind: 'choice'; value: string }
+  | { kind: 'look'; device: string }
 
 export type Step = {
   say: string
@@ -23,15 +25,14 @@ export type Step = {
   single?: boolean
   /** Réponses proposées sous la consigne (expects: 'choice'). */
   options?: string[]
-  /** Fiches posées sur le plan : étiquette d'un appareil, contenu d'un paquet. */
-  notes?: (world: World) => Note[]
+  /** Appareil à aller voir de près (expects: 'look'). */
+  visit?: string
+  /** Fiche du ticket : étiquette relevée, contenu d'un paquet. Première ligne : les titres. */
+  table?: (world: World) => string[][]
   /** Renvoie null si c'est juste, sinon ce qui cloche. */
   check: (answer: Answer, world: World) => string | null
   solution: (world: World) => Answer
 }
-
-/** `at` : un appareil, ou un point du décor en coordonnées 1200 × 520. */
-export type Note = { at: string | [number, number]; title: string; rows: [string, string][] }
 
 export type Mission = {
   id: string

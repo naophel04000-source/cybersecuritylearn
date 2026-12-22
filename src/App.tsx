@@ -75,7 +75,10 @@ export function App() {
   useEffect(() => { latest.current = answer })
 
   function use(id: string) {
-    if (id !== 'poste' && id !== 'serveur') return setLooking(id)
+    if (id !== 'poste' && id !== 'serveur') {
+      setLooking(id)
+      return answer({ kind: 'look', device: id })
+    }
     machines.current![id] ??= shell.create(world.net, id)
     setLooking(null)
     setSeat(id)
@@ -144,15 +147,15 @@ export function App() {
     setError(null)
   }
 
-  const spot = (at: string | [number, number]) => {
-    const [x, y] = typeof at === 'string' ? SPOTS[at]! : at
+  const spot = (id: string) => {
+    const [x, y] = SPOTS[id]!
     return { left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%` }
   }
   const total = Object.values(best).reduce((a, b) => a + b, 0)
 
   /** Une adresse à trouver reste cachée tant que son étape n'est pas réussie. */
-  const known = (id: string) => mission.steps.every((s, i) => s.target !== id || i < progress.step)
-  const places = [...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }]
+  const known = (id: string) => !!world.plan?.[id] || mission.steps.every((s, i) => s.target !== id || i < progress.step)
+  const places = [...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: world.plan?.[d.id] ?? d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }]
 
   const machine = seat && machines.current[seat]
   const intruder = world.net.devices.some((d) => d.id === 'intrus')
@@ -175,12 +178,6 @@ export function App() {
             return <button key={id} type="button" className="tag choice" style={style} disabled={busy} aria-pressed={step.single ? undefined : picked.includes(id)} onClick={() => pick(id)}>{label}</button>
           return <div key={id} className="tag" style={style}>{label}</div>
         })}
-        {step?.notes?.(world).map((n) => (
-          <dl key={n.title} className={typeof n.at === 'string' ? 'note below' : 'note'} style={spot(n.at)}>
-            <dt>{n.title}</dt>
-            {n.rows.map(([k, v]) => <dd key={k}><span>{k}</span> <b>{v}</b></dd>)}
-          </dl>
-        ))}
       </Scene>
   )
 
@@ -196,7 +193,7 @@ export function App() {
       </header>
 
       <div className="view">
-        <World devices={places} intruder={intruder} paused={!!seat} goto={done || looking ? undefined : 'poste'} onUse={use} />
+        <World devices={places} intruder={intruder} paused={!!seat} goto={done ? undefined : step?.visit ?? 'poste'} onUse={use} />
         {machine && (
           <Desktop
             key={machine.device} machine={machine} shell={shell} net={world.net} plan={plan} busy={busy}
@@ -217,13 +214,15 @@ export function App() {
 
       {done ? (
         <section className="ticket" aria-label="Bilan">
-          <h1>Mission réussie : +{reward(mission, progress)} XP</h1>
+          <div className="brief"><h1>Mission réussie : +{reward(mission, progress)} XP</h1>
           <dl>{mission.recap.map((r) => <div key={r.term}><dt>{r.term}</dt><dd>{r.text}</dd></div>)}</dl>
-          <p className="say">À essayer sur ta VM Ubuntu : <code>{mission.practice}</code></p>
+          </div>
+          <div className="reply"><p className="say">À essayer sur ta VM Ubuntu : <code>{mission.practice}</code></p>
           <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(index + 1)}>Mission suivante</button>}<button type="button" onClick={() => play(index)}>Rejouer avec d’autres adresses</button></div>
+        </div>
         </section>
       ) : (
-        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={!seat} error={error} canSubmit={picked.length > 0} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer({ kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} />
+        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={!seat && !step?.visit} table={step?.table?.(world)} error={error} canSubmit={picked.length > 0} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer({ kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} />
       )}
     </main>
   )
