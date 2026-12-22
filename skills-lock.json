@@ -1,0 +1,21 @@
+{
+  "skills": {
+    "game-ui-frontend": {
+      "commit": "7c2121373f1000ac735b246de91e5301d6f8a565",
+      "computedHash": "a306c0bb097a45e0e33128f033ce17caf0709b66c9bfe5660c98ceb87f00a5c9",
+      "installMode": "copy",
+      "skillPath": "plugins/game-studio/skills/game-ui-frontend/SKILL.md",
+      "source": "openai/plugins",
+      "sourceType": "github"
+    },
+    "web-game-playtest": {
+      "commit": "2edd54a2af7234030770e862b155057df79988be",
+      "computedHash": "5538c61501a1f7c37665d9290601d1ba98bdb4c40efe7b4392e586624a9f0e60",
+      "installMode": "copy",
+      "skillPath": "skills/web-engines/web-game-playtest/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
