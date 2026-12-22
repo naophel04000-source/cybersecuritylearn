@@ -1,0 +1,281 @@
+import type { Machine, Shell, ShellOutput } from '../machine'
+import type { Network } from '../network'
+import { ELSEWHERE, type Line } from '../terminal'
+import { error, options, print, session, toLines, toText, usage, UsageError, type Context, type Run } from './context'
+import { create, userOf } from './disk'
+import { FILE_COMMANDS } from './fileCommands'
+import { can, fail, get, isDir, join, list, locate, messageOf, namesIn, read, write } from './files'
+import { MANUAL } from './manual'
+import { NETWORK_COMMANDS } from './networkCommands'
+import { expand, glob, parse, type Command, type Pipeline } from './parse'
+
+const HISTORY_MAX = 500
+
+/** Programmes courants absents du jeu : on oriente, comme ELSEWHERE. */
+const ABSENT: Record<string, string> = {
+  vi: 'Ici, l’éditeur est nano.', vim: 'Ici, l’éditeur est nano.', emacs: 'Ici, l’éditeur est nano.',
+  less: 'Pour lire un fichier : cat, head ou tail', more: 'Pour lire un fichier : cat, head ou tail',
+  wget: 'Pour télécharger une page : curl -o <fichier> <adresse>', su: 'Pour passer root : sudo -i',
+  apt: 'Rien à installer ici. Tape help pour voir les commandes.', ssh: 'Pas encore disponible ici.',
+}
+
+const man: Run = (ctx) => {
+  const name = ctx.args[0] ?? usage('de quelle commande veux-tu le manuel ?')
+  if (!Object.hasOwn(MANUAL, name)) return error(ctx, `Aucune entrée de manuel pour ${name}`)
+  print(ctx, [`${name} : ${MANUAL[name]!.text}`, `Exemple : ${MANUAL[name]!.example}`])
+}
+
+const help: Run = (ctx) => {
+  const names = Object.keys(MANUAL)
+  for (const group of new Set(names.map((n) => MANUAL[n]!.group)))
+    ctx.lines.push({ text: `${group} : ${names.filter((n) => MANUAL[n]!.group === group).join(' ')}`, tone: 'help' })
+  ctx.lines.push({ text: 'man <commande> : explication et exemple', tone: 'help' })
+}
+
+const sudo: Run = (ctx) => {
+  const { machine } = ctx
+  const [name, ...args] = ctx.args
+  if (!name) return usage('il manque la commande à lancer')
+  if (['-i', '-s', 'su'].includes(name)) {
+    machine.user = 'root'
+    if (name !== '-s') machine.cwd = '/root'
+    machine.home = '/root'
+    return
+  }
+  // cd change le terminal lui-même : ce n'est pas un programme que sudo peut lancer.
+  if (name === 'cd') return error(ctx, 'sudo: cd : commande introuvable')
+  Object.assign(ctx, { user: 'root', name, args })
+  return launch(ctx)
+}
+
+const exit: Run = ({ machine, result }) => {
+  const user = userOf(machine.device)
+  if (machine.user === user) result.exit = true
+  else Object.assign(machine, { user, home: `/home/${user}`, cwd: `/home/${user}` })
+}
+
+const COMMANDS = new Map<string, Run>(Object.entries({
+  ...FILE_COMMANDS,
+  ...NETWORK_COMMANDS,
+  man, help, aide: help, sudo, exit, logout: exit,
+  whoami: (ctx) => print(ctx, [ctx.user]),
+  id: (ctx) => print(ctx, [ctx.user === 'root' ? 'uid=0(root) gid=0(root) groupes=0(root)' : `uid=1000(${ctx.user}) gid=1000(${ctx.user}) groupes=1000(${ctx.user}),27(sudo)`]),
+  hostname: (ctx) => print(ctx, [ctx.machine.hostname]),
+  uname: (ctx) => {
+    const { on } = options(ctx, 'asnrm')
+    const parts = { s: 'Linux', n: ctx.machine.hostname, r: '6.8.0-45-generic', v: '#45-Ubuntu SMP PREEMPT_DYNAMIC', m: 'x86_64', o: 'GNU/Linux' }
+    print(ctx, [Object.entries(parts).filter(([k]) => on.has('a') || on.has(k) || (!on.size && k === 's')).map(([, v]) => v).join(' ')])
+  },
+  date: (ctx) => {
+    if (ctx.args.length) usage('ici, date s’utilise seul')
+    print(ctx, [new Date().toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' })])
+  },
+  history: (ctx) => {
+    if (options(ctx, 'c').on.has('c')) ctx.machine.history.length = 0
+    else print(ctx, ctx.machine.history.map((h, i) => `${String(i + 1).padStart(5)}  ${h}`))
+  },
+  clear: ({ result }) => {
+    result.clear = true
+    result.lines = []
+  },
+} satisfies Record<string, Run>))
+
+const NAMES = [...COMMANDS.keys()].filter((n) => n !== 'aide').sort()
+
+function launch(ctx: Context): number {
+  const { name, machine, user } = ctx
+  const command = COMMANDS.get(name)
+  if (!command) {
+    if (name.includes('/')) {
+      try {
+        const node = get(machine, user, name)
+        error(ctx, `bash: ${name}: ${node.type === 'dir' ? 'est un dossier' : can(node, user, 'x') ? 'les scripts ne s’exécutent pas ici' : 'Permission non accordée'}`)
+        return 126
+      } catch (e) {
+        error(ctx, `bash: ${name}: ${messageOf(e)}`)
+        return 127
+      }
+    }
+    const lower = name.toLowerCase()
+    const hint = COMMANDS.has(lower) ? `Linux distingue les majuscules : ${lower}` : [ELSEWHERE, ABSENT].find((t) => Object.hasOwn(t, lower))?.[lower]
+    error(ctx, `${name} : commande introuvable`)
+    ctx.lines.push({ text: hint ?? 'Tape help pour voir les commandes.', tone: 'help' })
+    return 127
+  }
+  if (ctx.args[0] === '--help') Object.assign(ctx, { name: 'man', args: [name] })
+  const before = ctx.lines.length
+  try {
+    const code = (ctx.name === 'man' ? man : command)(ctx)
+    return code ?? (ctx.lines.slice(before).some((l) => l.tone === 'error') ? 1 : 0)
+  } catch (e) {
+    error(ctx, `${ctx.name}: ${messageOf(e)}`)
+    if (e instanceof UsageError && Object.hasOwn(MANUAL, ctx.name)) ctx.lines.push({ text: `Exemple : ${MANUAL[ctx.name]!.example}`, tone: 'help' })
+    return e instanceof UsageError ? 2 : 1
+  }
+}
+
+function runCommand(m: Machine, net: Network, command: Command, stdin: string[] | null, last: boolean, result: ShellOutput) {
+  const memory = session(m)
+  const variables: Record<string, string> = { HOME: m.home, USER: m.user, PWD: m.cwd, HOSTNAME: m.hostname, SHELL: '/bin/bash', '?': String(memory.code) }
+  const variable = (name: string) => (Object.hasOwn(variables, name) ? variables[name]! : '')
+  const words = command.words.flatMap((w) => {
+    const { text, pattern, wild } = expand(w, variable, m.home)
+    // Une variable vide sans guillemets disparaît de la ligne, comme dans bash.
+    if (!text && w.every((p) => p.kind === 'plain')) return []
+    const found = wild ? matches(m, pattern) : []
+    return found.length ? found : [text]
+  })
+
+  const lines: Line[] = []
+  let out: { path: string; append: boolean } | null = null
+  let err: string | null = null
+  try {
+    for (const { op, to } of command.redirects) {
+      const path = expand(to, variable, m.home).text
+      try {
+        if (op === '<') stdin = toLines(read(m, m.user, path))
+        else {
+          // bash ouvre, et vide, le fichier avant de lancer la commande.
+          write(m, m.user, path, '', op.endsWith('>>'))
+          if (op.startsWith('2')) err = path
+          else out = { path, append: op === '>>' }
+        }
+      } catch (e) {
+        fail(`${path}: ${messageOf(e)}`)
+      }
+    }
+  } catch (e) {
+    result.lines.push({ text: `bash: ${messageOf(e)}`, tone: 'error' })
+    memory.code = 1
+    return []
+  }
+
+  const [name, ...args] = words
+  memory.code = name === undefined ? 0 : launch({ machine: m, net, user: m.user, name, args, stdin, screen: last && !out, lines, result })
+
+  const isOut = (l: Line) => !l.tone || !!command.merge
+  const save = (path: string, kept: Line[]) => {
+    try {
+      // Le fichier vient d'être vidé (ou gardé avec >>) : ajouter suffit dans les deux cas.
+      write(m, m.user, path, toText(kept.map((l) => l.text)), true)
+    } catch (e) {
+      result.lines.push({ text: `bash: ${path}: ${messageOf(e)}`, tone: 'error' })
+      memory.code = 1
+    }
+  }
+  if (out) save(out.path, lines.filter(isOut))
+  if (err !== null) save(err, lines.filter((l) => !isOut(l)))
+  result.lines = result.lines.concat(lines.filter((l) => (isOut(l) ? last && !out : err === null)))
+  return lines.filter(isOut).map((l) => l.text)
+}
+
+/** Fichiers qui correspondent à un motif comme « logs/*.txt », un dossier à la fois. */
+function matches(m: Machine, pattern: string): string[] {
+  let found = [pattern.startsWith('/') ? '/' : '']
+  for (const part of pattern.split('/').filter(Boolean)) {
+    found = found.flatMap((base) => {
+      try {
+        const name = part.replace(/\\([\s\S])/g, '$1')
+        if (!/(^|[^\\])[*?]/.test(part.replace(/\\\\/g, ''))) return locate(m, m.user, base + name).node ? [`${base}${name}/`] : []
+        return list(m, m.user, base || '.').filter((n) => glob(part, n) && (!n.startsWith('.') || part.startsWith('.'))).map((n) => `${base}${n}/`)
+      } catch (e) {
+        messageOf(e)
+        return []
+      }
+    })
+  }
+  const folder = pattern.endsWith('/')
+  return found.filter((p) => p && (!folder || isDir(m, m.user, p))).map((p) => (folder || p === '/' ? p : p.slice(0, -1)))
+}
+
+function execute(m: Machine, net: Network, input: string): ShellOutput {
+  const result: ShellOutput = { lines: [] }
+  if (!input.trim()) return result
+  m.history.push(input.trim())
+  if (m.history.length > HISTORY_MAX) m.history.shift()
+  let pipelines: Pipeline[]
+  try {
+    pipelines = parse(input)
+  } catch (e) {
+    session(m).code = 2
+    return { lines: [{ text: messageOf(e), tone: 'error' }] }
+  }
+  for (const { when, commands } of pipelines) {
+    const { code } = session(m)
+    if ((when === '&&' && code !== 0) || (when === '||' && code === 0)) continue
+    let stdin: string[] | null = null
+    commands.forEach((c, i) => {
+      stdin = runCommand(m, net, c, stdin, i === commands.length - 1, result)
+    })
+    // L'éditeur ou la fermeture prend la main : la suite de la ligne n'a plus de terminal.
+    if (result.exit || result.edit) break
+  }
+  return result
+}
+
+function complete(m: Machine, input: string) {
+  const typed = input.match(/(?:\\[\s\S]|[^\s\\|;&<>])*$/)![0]
+  const start = input.slice(0, input.length - typed.length)
+  const before = start.split(/[|;&]/).at(-1)!.trim().split(/\s+/).filter((w) => w && w !== 'sudo')
+  const word = typed.replace(/\\([\s\S])/g, '$1')
+  const slash = word.lastIndexOf('/') + 1
+  const command = before[0]
+  let prefix = ''
+  let found: { name: string; end: string }[]
+  if (!/[<>]\s*$/.test(start) && ((!command && !slash) || (command === 'man' && before.length === 1))) found = NAMES.map((name) => ({ name, end: ' ' }))
+  else if (command === 'ip' && before.length === 1) found = ['address', 'neigh', 'route'].map((name) => ({ name, end: '' }))
+  else {
+    prefix = word.slice(0, slash)
+    try {
+      const path = prefix.replace(/^~\//, `${m.home}/`) || '.'
+      const node = get(m, m.user, path)
+      found = node.type === 'dir' && can(node, m.user, 'r') ? namesIn(node).map((name) => ({ name, end: isDir(m, m.user, join(path, name)) ? '/' : ' ' })) : []
+    } catch (e) {
+      messageOf(e)
+      found = []
+    }
+    if (command === 'cd') found = found.filter((f) => f.end === '/')
+  }
+  const partial = word.slice(prefix.length)
+  found = found.filter(({ name }) => name.startsWith(partial) && (partial.startsWith('.') || !name.startsWith('.')))
+  if (!found.length) return { value: input, options: [] }
+  const [first, ...others] = found
+  let common = first!.name
+  for (const { name } of others) while (!name.startsWith(common)) common = common.slice(0, -1)
+  const escape = (s: string) => s.replace(/[\s'"\\$*?;|&<>()#`]/g, '\\$&')
+  return {
+    value: start + (common === partial ? typed : escape(prefix + common)) + (others.length ? '' : first!.end),
+    options: others.length ? found.map(({ name, end }) => name + end.trim()) : [],
+  }
+}
+
+/** Un fichier ouvert par « sudo nano » s'enregistre en root, comme le ferait l'éditeur lancé ainsi. */
+function editor(m: Machine, path: string) {
+  return session(m).asRoot !== undefined && locate(m, 'root', path).path === session(m).asRoot ? 'root' : m.user
+}
+
+export const shell: Shell = {
+  create,
+  execute,
+  complete,
+  prompt: (m) => {
+    const inHome = m.cwd === m.home || m.cwd.startsWith(`${m.home}/`)
+    return `${m.user}@${m.hostname}:${inHome ? `~${m.cwd.slice(m.home.length)}` : m.cwd}${m.user === 'root' ? '#' : '$'} `
+  },
+  readFile: (m, path) => {
+    try {
+      return read(m, editor(m, path), path)
+    } catch (e) {
+      messageOf(e)
+      return null
+    }
+  },
+  writeFile: (m, path, content) => {
+    try {
+      write(m, editor(m, path), path, content)
+      return null
+    } catch (e) {
+      return messageOf(e)
+    }
+  },
+}

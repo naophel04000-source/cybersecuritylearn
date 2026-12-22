@@ -12,7 +12,7 @@ const help = (text: string): Line => ({ text, tone: 'help' })
 const error = (text: string): Line => ({ text, tone: 'error' })
 
 /** Commandes d'un autre système : on oriente au lieu de seulement refuser. */
-const ELSEWHERE: Record<string, string> = {
+export const ELSEWHERE: Record<string, string> = {
   ipconfig: 'Commande Windows. Sous Linux : ip a',
   ifconfig: 'Ancienne commande. Aujourd’hui : ip a',
   netstat: 'Ancienne commande. Pour les routes : ip route',
