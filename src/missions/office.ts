@@ -21,21 +21,29 @@ export function office(seed: number): World {
   const cams = lan + pick(1, 50)
   const mac = () => ['02', ...Array.from({ length: 5 }, () => pick(0, 255).toString(16).padStart(2, '0'))].join(':')
   const nic = (ip: string, on: string, dev = 'eth0') => ({ dev, ip, prefix: 24, mac: mac(), lan: on })
+  const server = `192.168.${lan}.${pick(5, 15)}`
   const gateway = `192.168.${lan}.${pick(0, 1) ? 1 : 254}`
   return {
     self: SELF,
     net: {
       lans: { bureau: 'switch', cameras: null, internet: null },
+      dns: {
+        'intranet.quai9.lan': server,
+        'router.quai9.lan': gateway,
+        'phare.example': '203.0.113.10',
+        'meteo.example': '203.0.113.20',
+        'wiki.example': '203.0.113.30',
+      },
       devices: [
         { id: 'poste', name: 'Ton poste', gateway, nics: [nic(`192.168.${lan}.${pick(20, 99)}`, 'bureau')] },
         { id: 'imprimante', name: 'Imprimante', gateway, nics: [nic(`192.168.${lan}.${pick(100, 149)}`, 'bureau')] },
-        { id: 'serveur', name: 'Serveur', gateway, nics: [nic(`192.168.${lan}.${pick(5, 15)}`, 'bureau')] },
+        { id: 'serveur', name: 'Serveur', gateway, ports: [22, 80], nics: [nic(server, 'bureau')] },
         { id: 'camera', name: 'Caméra', gateway: `192.168.${cams}.1`, nics: [nic(`192.168.${cams}.${pick(20, 99)}`, 'cameras')] },
         {
-          id: 'router', name: 'Router', gateway: '203.0.113.1',
+          id: 'router', name: 'Router', gateway: '203.0.113.1', ports: [80],
           nics: [nic(gateway, 'bureau'), nic(`192.168.${cams}.1`, 'cameras', 'eth1'), nic('203.0.113.2', 'internet', 'eth2')],
         },
-        { id: 'phare', name: 'Internet', gateway: '203.0.113.2', nics: [nic('203.0.113.1', 'internet')] },
+        { id: 'phare', name: 'Internet', gateway: '203.0.113.2', ports: [80, 443], nics: [nic('203.0.113.1', 'internet'), nic('203.0.113.10', 'internet', 'eth1'), nic('203.0.113.20', 'internet', 'eth2'), nic('203.0.113.30', 'internet', 'eth3')] },
       ],
     },
   }

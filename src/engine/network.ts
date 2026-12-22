@@ -11,7 +11,7 @@ export type Device = {
   ports?: number[]
 }
 /** `lans` associe chaque réseau local au switch qui le relie (null : câble direct). */
-export type Network = { devices: Device[]; lans: Record<string, string | null> }
+export type Network = { devices: Device[]; lans: Record<string, string | null>; /** Noms de domaine connus. */ dns?: Record<string, string> }
 
 export const toInt = (ip: string) => ip.split('.').reduce((n, part) => n * 256 + Number(part), 0)
 const toIp = (n: number) => [24, 16, 8, 0].map((shift) => (n >>> shift) & 255).join('.')

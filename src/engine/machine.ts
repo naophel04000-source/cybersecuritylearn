@@ -1,0 +1,37 @@
+import type { Network } from './network'
+import type { Output } from './terminal'
+
+/** Contrat partagé : un poste a son propre disque, son utilisateur et son historique. */
+export type FileNode =
+  | { type: 'file'; content: string; mode: number; owner: string }
+  | { type: 'dir'; entries: Record<string, FileNode>; mode: number; owner: string }
+
+export type Machine = {
+  device: string
+  hostname: string
+  user: string
+  home: string
+  cwd: string
+  root: FileNode & { type: 'dir' }
+  history: string[]
+  /** Adresses déjà jointes : remplit la table ARP. */
+  contacted: string[]
+}
+
+export type ShellOutput = Output & {
+  /** Fichier à ouvrir dans l'éditeur (nano). */
+  edit?: string
+  exit?: boolean
+}
+
+export type Shell = {
+  create: (net: Network, device: string) => Machine
+  /** Modifie `machine` (dossier courant, fichiers, historique) et renvoie ce qui s'affiche. */
+  execute: (machine: Machine, net: Network, input: string) => ShellOutput
+  /** Complétion par Tab : la ligne complétée, et les possibilités s'il y en a plusieurs. */
+  complete: (machine: Machine, input: string) => { value: string; options: string[] }
+  prompt: (machine: Machine) => string
+  readFile: (machine: Machine, path: string) => string | null
+  /** Renvoie un message d'erreur, ou null si c'est écrit. */
+  writeFile: (machine: Machine, path: string, content: string) => string | null
+}
