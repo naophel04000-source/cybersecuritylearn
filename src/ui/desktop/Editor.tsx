@@ -2,9 +2,9 @@ import { useState } from 'react'
 import type { Machine, Shell } from '../../engine/machine'
 import { lookup } from './Files'
 
-type Props = { machine: Machine; shell: Shell; path: string; asking: boolean; onDirty: (dirty: boolean) => void; onClose: () => void }
+type Props = { machine: Machine; shell: Shell; path: string; asking: boolean; onDirty: (dirty: boolean) => void; onClose: () => void; onQuit: () => void }
 
-export function Editor({ machine, shell, path, asking, onDirty, onClose }: Props) {
+export function Editor({ machine, shell, path, asking, onDirty, onClose, onQuit }: Props) {
   const [saved, setSaved] = useState(() => shell.readFile(machine, path))
   const [refused] = useState(() => {
     const node = lookup(machine.root, path)
@@ -28,9 +28,14 @@ export function Editor({ machine, shell, path, asking, onDirty, onClose }: Props
       className="d-editor"
       onSubmit={(e) => { e.preventDefault(); save() }}
       onKeyDown={(e) => {
-        if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return
+        const key = e.key.toLowerCase()
+        const area = e.target as HTMLTextAreaElement
+        // Ctrl+X quitte comme nano, sauf si du texte est sélectionné : là, il coupe.
+        const quit = key === 'x' && area.selectionStart === area.selectionEnd
+        if (!(e.ctrlKey || e.metaKey) || !(quit || key === 's' || key === 'o')) return
         e.preventDefault()
-        save()
+        if (quit) onQuit()
+        else save()
       }}
     >
       <textarea data-focus aria-label={path} value={text} spellCheck={false} wrap="off" onChange={(e) => { setText(e.target.value); setStatus({ text: '' }); onDirty(e.target.value !== (saved ?? '')) }} />

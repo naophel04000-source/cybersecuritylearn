@@ -20,6 +20,7 @@ export const premierJour: Mission = {
       check: (a, w) => checkAddress(a, w, 'poste', (v) =>
         v.startsWith('127.') ? '127.0.0.1, c’est ton poste qui se parle à lui-même. Regarde eth0.'
           : v.endsWith('.255') ? 'Ça, c’est l’adresse qui parle à tout le monde. Regarde juste après « inet ».'
+            : v === ipOf(w, 'serveur') ? 'Ça, c’est le serveur. Va t’asseoir à ton poste.'
             : 'Ce n’est pas l’adresse de ton poste. Regarde après « inet ».'),
       solution: (w) => ({ kind: 'label', device: 'poste', value: ipOf(w, 'poste') }),
     },

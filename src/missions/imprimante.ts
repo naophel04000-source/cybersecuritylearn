@@ -38,7 +38,7 @@ export const imprimante: Mission = {
       solution: () => ({ kind: 'choice', value: FAILED }),
     },
     {
-      say: 'Personne n’utilise cette adresse. L’imprimante en a peut-être changé.',
+      say: 'Personne ne répond à cette adresse. L’imprimante en a peut-être changé.',
       goal: 'Lève-toi et va lire l’étiquette de l’imprimante.',
       expects: 'look',
       visit: 'imprimante',
@@ -69,7 +69,7 @@ export const imprimante: Mission = {
   recap: [
     { term: 'MAC', text: 'identifie la carte réseau' },
     { term: 'ARP', text: 'trouve la MAC derrière une IP' },
-    { term: 'FAILED', text: 'personne n’a cette IP' },
+    { term: 'FAILED', text: 'personne n’a répondu à cette IP' },
   ],
   practice: 'ip neigh',
 }

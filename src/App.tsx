@@ -60,6 +60,9 @@ export function App() {
   })
 
   function answer(a: Answer) {
+    // Sans avoir affiché la table, une bonne réponse ne serait qu'un coup de chance.
+    if (step?.mark === 'neighbours' && (a.kind === 'choice' || a.kind === 'select') && a.kind === step.expects && !logs.poste?.some((l) => l.mark === 'neighbours'))
+      return setError('Affiche d’abord ta table ARP dans le terminal.')
     const result = submit(mission, progress, world, a)
     setError(result.error)
     if (result.progress === progress) return
@@ -77,9 +80,8 @@ export function App() {
   function use(id: string) {
     if (id !== 'poste' && id !== 'serveur') {
       setLooking(id)
-      return answer({ kind: 'look', device: id })
+      return answer(step?.single && step.choices?.includes(id) ? { kind: 'select', devices: [id] } : { kind: 'look', device: id })
     }
-    machines.current![id] ??= shell.create(world.net, id)
     setLooking(null)
     setSeat(id)
   }
@@ -137,7 +139,7 @@ export function App() {
     // shortcut: les fichiers créés repartent à zéro avec les nouvelles adresses, à garder quand une mission s'étalera sur plusieurs parties.
     machines.current = {}
     setLogs({})
-    setSeat(null)
+    if (seat !== 'poste') setSeat(null)
     setLooking(null)
     setEditing(null)
     setPicked([])
@@ -157,7 +159,7 @@ export function App() {
   const known = (id: string) => !!world.plan?.[id] || mission.steps.every((s, i) => s.target !== id || i < progress.step)
   const places = [...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: world.plan?.[d.id] ?? d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }]
 
-  const machine = seat && machines.current[seat]
+  const machine = seat && (machines.current[seat] ??= shell.create(world.net, seat))
   const intruder = world.net.devices.some((d) => d.id === 'intrus')
   const seen = places.find((p) => p.id === looking)
   const sticker = world.net.devices.find((d) => d.id === looking)?.nics[0]?.mac
@@ -196,7 +198,7 @@ export function App() {
         <World devices={places} intruder={intruder} paused={!!seat} goto={done ? undefined : step?.visit ?? 'poste'} onUse={use} />
         {machine && (
           <Desktop
-            key={machine.device} machine={machine} shell={shell} net={world.net} plan={plan} busy={busy}
+            key={`${progress.seed}${machine.device}`} machine={machine} shell={shell} net={world.net} plan={plan} busy={busy}
             entries={logs[machine.device] ?? []} mark={progress.hints >= 2 ? step?.mark : undefined}
             editing={editing} onEditClose={() => { setEditing(null); keep() }} onRun={onRun} onVisit={onVisit} onLeave={leave}
           />

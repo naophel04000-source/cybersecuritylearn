@@ -6,7 +6,7 @@ export const H = 520
 /** Position de l'étiquette de chaque appareil sur le plan. */
 export const SPOTS: Record<string, [number, number]> = {
   poste: [230, 132], imprimante: [600, 132], serveur: [172, 300], switch: [400, 300],
-  router: [640, 300], intrus: [500, 382], camera: [880, 196], phare: [1090, 112],
+  router: [640, 300], intrus: [520, 456], camera: [880, 196], phare: [1090, 112],
 }
 
 type Points = [number, number][]

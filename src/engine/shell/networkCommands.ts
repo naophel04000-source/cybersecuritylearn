@@ -75,6 +75,8 @@ const traceroute: Run = (ctx) => {
   const target = reach(ctx, ip)
   const trip = route(net, machine.device, target)
   remember(ctx, target)
+  // Même voyage qu'un ping : le plan l'anime et une mission peut l'accepter comme preuve.
+  ctx.result.ping = { ...trip, to: target }
   const devices = trip.path.flatMap((id) => net.devices.find((d) => d.id === id) ?? [])
   const hops = devices.slice(1).map((d, i, all) => {
     if (trip.ok && i === all.length - 1) return ip

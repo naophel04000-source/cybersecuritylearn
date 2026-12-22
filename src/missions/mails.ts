@@ -6,7 +6,7 @@ const settings = (inbox: string, port: number) => () => [['Mes réglages', 'Prot
 const testPort = (port: number, ok: boolean, wrong: string) => ({
   expects: 'port' as const,
   check: (a: { kind: string; to?: string; port?: number }, w: World) =>
-    a.kind !== 'port' ? null : a.to !== ipOf(w, 'serveur') ? 'Ce n’est pas le serveur. Son adresse est sur le plan.' : a.port !== port ? wrong : null,
+    a.kind !== 'port' ? null : a.to !== ipOf(w, 'serveur') ? 'Ce n’est pas le serveur. Son adresse est sur le plan.' : a.port === port ? null : port === 993 && a.port === 143 ? '143, c’est IMAP sans chiffrement. Ce serveur veut le 993.' : wrong,
   solution: (w: World) => ({ kind: 'port' as const, to: ipOf(w, 'serveur'), port, ok }),
 })
 const IMAP = 'IMAP : les mails restent sur le serveur'
@@ -31,15 +31,15 @@ export const mails: Mission = {
     },
     {
       say: 'Il répond. Mais sur une machine, chaque service a son [port].',
-      goal: 'Teste mon port de réception : `nc -zv`, l’adresse du serveur, puis le port.',
+      goal: 'Teste mon port de réception : `nc -zv <adresse> <port>`',
       table: settings('POP3', 110),
-      hints: ['Le port de réception est dans la fiche.', 'Il faut trois morceaux : nc -zv, l’adresse, le port.', 'Tape nc -zv, l’adresse du serveur, puis 110.'],
+      hints: ['Le port de réception est dans la fiche.', 'Remplace <adresse> et <port>, sans les chevrons.', 'L’adresse est celle du serveur, et le port est 110.'],
       ...testPort(110, false, 'Regarde la ligne « Réception » de la fiche.'),
     },
     {
       say: 'Refusé : aucun service n’écoute sur ce port. Le serveur est passé à IMAP.',
-      goal: 'Teste maintenant le port d’IMAP : 993.',
-      hints: ['Même commande, autre port.', 'Remonte dans tes commandes avec la flèche du haut.', 'Tape nc -zv, l’adresse du serveur, puis 993.'],
+      goal: 'Teste maintenant le port d’IMAP chiffré : 993.',
+      hints: ['Même commande, autre port.', 'Remonte dans tes commandes avec la flèche du haut.', 'L’adresse est celle du serveur, et le port est 993.'],
       ...testPort(993, true, 'Bon serveur, mais ce n’est pas le port 993.'),
     },
     {
@@ -55,7 +55,7 @@ export const mails: Mission = {
       say: 'Mes mails arrivent ! Reste l’envoi, qui passe par SMTP.',
       goal: 'Vérifie que mon port d’envoi est ouvert.',
       table: settings('IMAP', 993),
-      hints: ['Le port d’envoi est dans la fiche.', 'Même commande que tout à l’heure, autre port.', 'Tape nc -zv, l’adresse du serveur, puis 587.'],
+      hints: ['Le port d’envoi est dans la fiche.', 'Même commande que tout à l’heure, autre port.', 'L’adresse est celle du serveur, et le port est 587.'],
       ...testPort(587, true, 'Regarde la ligne « Envoi » de la fiche.'),
     },
   ],

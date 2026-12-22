@@ -22,6 +22,15 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, onRun }: P
     return () => watch.disconnect()
   }, [])
 
+  // Après une sélection à la souris, la frappe revient au terminal comme dans un vrai.
+  useEffect(() => {
+    const type = (e: KeyboardEvent) => {
+      if (document.activeElement === document.body && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && input.current?.offsetParent) input.current.focus({ preventScroll: true })
+    }
+    addEventListener('keydown', type)
+    return () => removeEventListener('keydown', type)
+  }, [])
+
   const edit = (text: string, depth = 0) => {
     setValue(text)
     setBack(depth)

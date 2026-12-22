@@ -125,7 +125,7 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
     if (id === 'browser') return <Browser net={net} device={machine.device} onVisit={onVisit} onFocus={() => raise(id)} />
     if (id === 'files') return <Files machine={machine} onOpen={(path) => open(`edit:${path}`)} />
     if (id === 'plan') return <div className="d-plan" data-focus tabIndex={-1}>{plan}</div>
-    return <Editor machine={machine} shell={shell} path={id.slice(5)} asking={asking === id} onDirty={(d) => { d ? dirty.current.add(id) : dirty.current.delete(id); setAsking(null) }} onClose={() => close(id, true)} />
+    return <Editor machine={machine} shell={shell} path={id.slice(5)} asking={asking === id} onDirty={(d) => { d ? dirty.current.add(id) : dirty.current.delete(id); setAsking(null) }} onClose={() => close(id, true)} onQuit={() => close(id)} />
   }
   const editors = wins.filter((w) => w.id.startsWith('edit:')).map((w): [string, IconName, string] => [w.id, 'edit', nameOf(w.id)])
 

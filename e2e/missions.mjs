@@ -61,7 +61,9 @@ await Promise.all([
   play('autre-cote', async (g) => {
     await g.sit()
     await g.cmd(`ping ${await g.ip('Caméra')}`)
-    await g.goal('À qui est cette MAC')
+    await g.goal('Cherche-la')
+    await g.pick('Router')
+    await g.says('Affiche d’abord ta table ARP')
     await g.cmd('ip neigh')
     await g.pick('Caméra')
     await g.says('ton poste ne connaît pas sa MAC')
@@ -110,10 +112,12 @@ await Promise.all([
     await g.pick('Router')
     await g.says('Le router est la victime')
     await g.shot()
-    await g.pick('Inconnu')
-    await g.goal('Prouve')
+    await g.page.getByRole('button', { name: 'Se lever' }).click()
+    await g.page.locator('.spot', { hasText: 'Inconnu' }).click() // debout, on le débranche à la main
+    await g.goal('vérifie son trajet')
+    await g.sit()
     assert.equal(await g.page.locator('.tag', { hasText: 'Inconnu' }).count(), 0)
-    await g.cmd(`ping ${camera}`)
+    await g.cmd(`traceroute ${camera}`)
   }),
 ])
 await browser.close()

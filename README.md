@@ -27,3 +27,11 @@ npm run e2e      # joue la mission dans un navigateur (Playwright requis)
 2. Le joueur agit avant de lire. Une définition s'ouvre au clic, jamais d'office.
 3. Une erreur dit quoi regarder ensuite. Seuls les indices coûtent des XP.
 4. Le dernier indice donne toujours la solution.
+
+## Un format par type de mission
+
+- **Réseau et défense (acte 1 et 2)** : le ticket. Une étape à la fois, une panne à comprendre et à réparer.
+- **OSINT** : l'enquête. Une question, aucun pas-à-pas. Le joueur fouille le web du jeu, épingle ses indices sur un tableau, les relie et conclut. La note dépend des preuves.
+- **Attaque** : l'opération. Un périmètre autorisé, un objectif, plusieurs chemins possibles et une jauge de bruit. À la fin, le joueur revoit son attaque côté défense, dans les logs, puis corrige la faille.
+
+Toutes les cibles sont simulées : aucune mission ne contacte une vraie machine ni ne porte sur une vraie personne.

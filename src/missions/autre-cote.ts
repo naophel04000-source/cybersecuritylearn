@@ -21,17 +21,17 @@ export const autreCote: Mission = {
       solution: (w) => ({ kind: 'ping', to: ipOf(w, 'camera'), ok: true }),
     },
     {
-      say: 'Ton paquet vise l’IP de la caméra. Mais regarde sa [adresse MAC] d’arrivée.',
-      goal: 'À qui est cette MAC ? Clique sur l’appareil.',
+      say: 'Ton paquet vise l’IP de la caméra. Mais quelle est cette [adresse MAC] d’arrivée ?',
+      goal: 'Cherche-la dans ta [table ARP], puis clique sur l’appareil qui la porte.',
       expects: 'select',
       single: true,
       choices: ['imprimante', 'serveur', 'router', 'camera'],
       mark: 'neighbours',
-      table: (w) => [['Arrivée', 'En sortant de ton poste'], ['IP', ipOf(w, 'camera')], ['MAC', macOf(w, 'router')]],
+      table: (w) => [['Ton paquet', 'Au départ'], ['IP arrivée', ipOf(w, 'camera')], ['MAC arrivée', macOf(w, 'router')]],
       hints: ['`ip neigh` dit quelle IP va avec cette MAC.', 'Retrouve ensuite cette IP sur le plan.', 'C’est le router : la sortie de ton réseau.'],
       check: (a) => {
         if (a.kind !== 'select' || a.devices[0] === 'router') return null
-        return a.devices[0] === 'camera' ? 'La caméra est sur un autre réseau : ton poste ne connaît pas sa MAC.' : 'Pas lui. Cherche cette MAC avec ip neigh.'
+        return a.devices[0] === 'camera' ? 'La caméra est sur un autre réseau : ton poste ne connaît pas sa MAC.' : 'Pas lui. Cherche cette MAC dans ta table ARP.'
       },
       solution: () => ({ kind: 'select', devices: ['router'] }),
     },
@@ -70,5 +70,5 @@ export const autreCote: Mission = {
     { term: 'MAC', text: 'change à chaque réseau' },
     { term: 'Router', text: 'passe le paquet à l’étape suivante' },
   ],
-  practice: 'tracepath wikipedia.org',
+  practice: 'ip neigh',
 }
