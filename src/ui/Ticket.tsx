@@ -12,9 +12,9 @@ function Rich({ text, onTerm }: { text: string; onTerm: (term: string) => void }
   })
 }
 
-type Props = { mission: Mission; progress: Progress; error: string | null; canSubmit: boolean; onHint: () => void; onSubmit: () => void }
+type Props = { mission: Mission; progress: Progress; error: string | null; canSubmit: boolean; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void }
 
-export function Ticket({ mission, progress, error, canSubmit, onHint, onSubmit }: Props) {
+export function Ticket({ mission, progress, error, canSubmit, onHint, onSubmit, onChoose }: Props) {
   const [term, setTerm] = useState<string | null>(null)
   const step = mission.steps[progress.step]!
   useEffect(() => setTerm(null), [error, progress.hints])
@@ -31,6 +31,7 @@ export function Ticket({ mission, progress, error, canSubmit, onHint, onSubmit }
         {!term && error && <p className="error">{error}</p>}
         {!term && progress.hints > 0 && <p>{step.hints[progress.hints - 1]}</p>}
       </div>
+      {step.options && <div className="options">{step.options.map((o) => <button key={o} type="button" onClick={() => onChoose(o)}>{o}</button>)}</div>}
       <div className="actions">
         {step.expects === 'select' && !step.single && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Valider</button>}
         {next && <button type="button" onClick={onHint}>{progress.hints === 2 ? 'Solution' : 'Indice'} (−{next} XP)</button>}

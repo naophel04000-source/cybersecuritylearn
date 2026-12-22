@@ -6,7 +6,7 @@ export const H = 520
 /** Position de l'étiquette de chaque appareil sur le plan. */
 export const SPOTS: Record<string, [number, number]> = {
   poste: [230, 132], imprimante: [600, 132], serveur: [172, 300], switch: [400, 300],
-  router: [640, 300], camera: [880, 196], phare: [1090, 112],
+  router: [640, 300], intrus: [520, 374], camera: [880, 196], phare: [1090, 112],
 }
 
 type Points = [number, number][]
@@ -14,6 +14,7 @@ const CABLES: Record<string, Points> = {
   'poste>switch': [[230, 236], [230, 262], [392, 262], [392, 334]],
   'imprimante>switch': [[600, 236], [600, 262], [408, 262], [408, 334]],
   'serveur>switch': [[196, 346], [372, 346]],
+  'intrus>switch': [[520, 408], [414, 408], [414, 356]],
   'switch>router': [[428, 346], [614, 346]],
   'router>camera': [[650, 358], [650, 447], [880, 447], [880, 250]],
   'router>phare': [[632, 358], [632, 463], [1090, 463], [1090, 400]],
@@ -113,7 +114,7 @@ const devices = (
   </g>
 )
 
-export function Scene({ trip, children }: { trip: Trip | null; children: ReactNode }) {
+export function Scene({ trip, intruder, children }: { trip: Trip | null; intruder: boolean; children: ReactNode }) {
   return (
     <div className="stage">
       <div className="map">
@@ -121,7 +122,8 @@ export function Scene({ trip, children }: { trip: Trip | null; children: ReactNo
           {backdrop}
           {building}
           {devices}
-          <g className="cables">{Object.entries(CABLES).map(([id, p]) => <path key={id} d={line(p)} />)}</g>
+          <g className="cables">{Object.entries(CABLES).map(([id, p]) => (intruder || !id.startsWith('intrus')) && <path key={id} className={id.startsWith('router') ? 'outside' : undefined} d={line(p)} />)}</g>
+          {intruder && <g><rect x="500" y="394" width="40" height="22" rx="2" fill="#1d2342" /><rect x="504" y="398" width="32" height="14" fill="#ff8a73" /><path d="M492 416H548L544 422H496Z" fill="#d8dcec" /></g>}
           {trip && <Packet key={trip.id} trip={trip} />}
         </svg>
         {children}

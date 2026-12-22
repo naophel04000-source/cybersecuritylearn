@@ -1,10 +1,13 @@
 import type { Network } from './network'
+import type { Mark } from './terminal'
 
 export type World = { net: Network; self: string }
 export type Answer =
   | { kind: 'label'; device: string; value: string }
   | { kind: 'select'; devices: string[] }
   | { kind: 'ping'; to: string; ok: boolean }
+  | { kind: 'port'; to: string; port: number; ok: boolean }
+  | { kind: 'choice'; value: string }
 
 export type Step = {
   say: string
@@ -14,22 +17,31 @@ export type Step = {
   expects: Answer['kind']
   /** Appareil dont l'adresse est à noter sur le plan. */
   target?: string
-  mark?: 'address' | 'gateway'
+  mark?: Mark
   /** Appareils cliquables. `single` : un clic suffit pour répondre. */
   choices?: string[]
   single?: boolean
+  /** Réponses proposées sous la consigne (expects: 'choice'). */
+  options?: string[]
+  /** Fiches posées sur le plan : étiquette d'un appareil, contenu d'un paquet. */
+  notes?: (world: World) => Note[]
   /** Renvoie null si c'est juste, sinon ce qui cloche. */
   check: (answer: Answer, world: World) => string | null
   solution: (world: World) => Answer
 }
 
+/** `at` : un appareil, ou un point du décor en coordonnées 1200 × 520. */
+export type Note = { at: string | [number, number]; title: string; rows: [string, string][] }
+
 export type Mission = {
   id: string
   title: string
   xp: number
-  build: (seed: number) => World
+  /** Le monde peut changer selon l'étape atteinte (panne réparée, intrus isolé). */
+  build: (seed: number, step: number) => World
   steps: Step[]
   recap: { term: string; text: string }[]
+  /** Commande à refaire sur une vraie machine Ubuntu. */
   practice: string
 }
 

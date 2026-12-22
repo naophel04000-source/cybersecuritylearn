@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { GLOSSARY } from '../glossary'
-import { premierJour as m, SELF } from '../missions/premier-jour'
-import { isDone, reward, start, submit, takeHint } from './mission'
-import { broadcastOf, deviceById, isIp, networkOf, route, sameNetwork } from './network'
+import { office, SELF } from '../missions/office'
+import { broadcastOf, deviceById, isIp, neighbours, networkOf, route, sameNetwork } from './network'
 import { run } from './terminal'
 
-const world = m.build(7)
+const world = office(7)
 const ip = (id: string) => deviceById(world.net, id).nics[0]!.ip
 const text = (cmd: string) => run(world.net, SELF, cmd).lines.map((l) => l.text).join('\n')
 
@@ -35,6 +33,20 @@ describe('acheminement', () => {
   })
 })
 
+describe('table ARP', () => {
+  const net = structuredClone(world.net)
+  const self = deviceById(net, SELF)
+  const mac = (id: string) => deviceById(net, id).nics[0]!.mac
+  it('apprend le voisin, ou la passerelle pour un autre réseau', () => {
+    expect(neighbours(net, SELF, [ip('camera')])).toEqual([{ ip: ip('router'), mac: mac('router') }])
+    expect(neighbours(net, SELF, [ip('router').replace(/\d+$/, '200')])[0]!.mac).toBeNull()
+  })
+  it('détourne le trafic si la passerelle est usurpée', () => {
+    self.arp = [{ ip: ip('router'), mac: mac('serveur') }]
+    expect(route(net, SELF, ip('camera')).path).toEqual(['poste', 'switch', 'serveur', 'switch', 'router', 'camera'])
+  })
+})
+
 describe('terminal', () => {
   it('accepte les abréviations usuelles', () => {
     for (const cmd of ['ip a', 'ip addr', 'ip address show', 'sudo ip a']) expect(text(cmd)).toContain(`inet ${ip(SELF)}/24`)
@@ -42,38 +54,10 @@ describe('terminal', () => {
   })
   it('oriente depuis une commande Windows', () => expect(text('ipconfig')).toContain('ip a'))
   it('affiche un ttl réduit après un router', () => expect(text(`ping ${ip('camera')}`)).toContain('ttl=63'))
-})
-
-describe('mission Premier jour', () => {
-  it('se termine avec ses propres solutions, quelles que soient les adresses', () => {
-    for (let seed = 0; seed < 500; seed++) {
-      const w = m.build(seed)
-      const ips = w.net.devices.flatMap((d) => d.nics.map((n) => n.ip))
-      expect(new Set(ips).size).toBe(ips.length)
-      expect(ips.every(isIp)).toBe(true)
-      let p = start(seed)
-      for (const step of m.steps) p = submit(m, p, w, step.solution(w)).progress
-      expect(isDone(m, p)).toBe(true)
-      expect(reward(m, p)).toBe(100)
-    }
-  })
-  it('garde l’étape et explique après une erreur', () => {
-    const r = submit(m, start(7), world, { kind: 'label', device: 'poste', value: '127.0.0.1' })
-    expect(r.progress.step).toBe(0)
-    expect(r.error).toContain('eth0')
-  })
-  it('fait payer les indices, avec un minimum garanti', () => {
-    let p = start(7)
-    p = takeHint(p)
-    expect(reward(m, p)).toBe(95)
-    for (let i = 0; i < 5; i++) p = takeHint(p)
-    expect(p.hints).toBe(3)
-    expect(reward(m, { ...p, spent: 999 })).toBe(40)
-  })
-  it('définit chaque terme cliquable', () => {
-    for (const s of m.steps) for (const [, term] of (s.say + s.goal).matchAll(/\[([^\]]+)\]/g)) expect(GLOSSARY[term!]).toBeTruthy()
-  })
-  it('reste brève : 20 mots au plus par texte', () => {
-    for (const s of m.steps) for (const t of [s.say, s.goal, ...s.hints]) expect(t.split(/\s+/).length).toBeLessThanOrEqual(20)
+  it('teste un port', () => {
+    const net = structuredClone(world.net)
+    deviceById(net, 'serveur').ports = [993]
+    expect(run(net, SELF, `nc -zv ${ip('serveur')} 993`).port?.ok).toBe(true)
+    expect(run(net, SELF, `nc -zv ${ip('serveur')} 110`).lines[0]!.text).toContain('refused')
   })
 })

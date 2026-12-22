@@ -1,11 +1,14 @@
 import type { Progress } from './engine/mission'
 
-export type Save = { progress: Progress; best: number; zoom: number }
+export type Save = { mission: string; progress: Progress; best: Record<string, number>; zoom: number }
 const KEY = 'quai-neuf:v1'
 
 export function load(): Partial<Save> {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}
+    const save = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}
+    // Première version : un seul score, celui de la mission 1.
+    if (typeof save.best === 'number') save.best = save.best > 0 ? { 'premier-jour': save.best } : {}
+    return save
   } catch {
     return {}
   }

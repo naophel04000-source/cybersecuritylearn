@@ -1,10 +1,11 @@
-import { broadcastOf, deviceById, isIp, networkOf, route, type Network, type Route } from './network'
+import { broadcastOf, deviceById, isIp, neighbours, networkOf, route, type Network, type Route } from './network'
 
+export type Mark = 'address' | 'gateway' | 'neighbours'
 /** `mark` : ligne que l'indice peut surligner. */
-export type Line = { text: string; mark?: 'address' | 'gateway'; tone?: 'help' | 'error' }
-export type Output = { lines: Line[]; clear?: boolean; ping?: Route & { to: string } }
+export type Line = { text: string; mark?: Mark; tone?: 'help' | 'error' }
+export type Output = { lines: Line[]; clear?: boolean; ping?: Route & { to: string }; port?: { to: string; port: number; ok: boolean } }
 
-export const COMMANDS = ['ip a', 'ip route', 'ping ', 'clear', 'help']
+export const COMMANDS = ['ip a', 'ip route', 'ip neigh', 'ping ', 'nc -zv ', 'clear', 'help']
 
 const say = (...lines: Line[]): Output => ({ lines })
 const help = (text: string): Line => ({ text, tone: 'help' })
@@ -15,10 +16,12 @@ const ELSEWHERE: Record<string, string> = {
   ipconfig: 'Commande Windows. Sous Linux : ip a',
   ifconfig: 'Ancienne commande. Aujourd’hui : ip a',
   netstat: 'Ancienne commande. Pour les routes : ip route',
+  arp: 'Ancienne commande. Aujourd’hui : ip neigh',
+  telnet: 'Pour tester un port : nc -zv <adresse> <port>',
   route: 'Ancienne commande. Aujourd’hui : ip route',
 }
 
-function ip(net: Network, self: string, args: string[]): Output {
+function ip(net: Network, self: string, args: string[], contacted: string[]): Output {
   const device = deviceById(net, self)
   const what = args[0] ?? ''
   const showOnly = args.length <= 1 || (args.length === 2 && ['show', 'list'].includes(args[1]!))
@@ -39,7 +42,12 @@ function ip(net: Network, self: string, args: string[]): Output {
       ...device.nics.map((n) => ({ text: `${networkOf(n.ip, n.prefix)}/${n.prefix} dev ${n.dev} scope link src ${n.ip}` })),
     )
   }
-  return say(error(what ? `ip : option « ${args.join(' ')} » inconnue ici.` : 'ip : il manque quoi afficher.'), help('Essaie : ip a ou ip route'))
+  if (what && showOnly && ('neighbour'.startsWith(what) || 'neighbor'.startsWith(what))) {
+    const table = neighbours(net, self, contacted)
+    if (!table.length) return say(help('Table vide : ton poste n’a encore contacté personne.'))
+    return say(...table.map((a) => ({ text: a.mac ? `${a.ip} dev ${device.nics[0]!.dev} lladdr ${a.mac} REACHABLE` : `${a.ip} dev ${device.nics[0]!.dev} FAILED`, mark: 'neighbours' as const })))
+  }
+  return say(error(what ? `ip : option « ${args.join(' ')} » inconnue ici.` : 'ip : il manque quoi afficher.'), help('Essaie : ip a, ip route ou ip neigh'))
 }
 
 function ping(net: Network, self: string, args: string[]): Output {
@@ -58,15 +66,27 @@ function ping(net: Network, self: string, args: string[]): Output {
   return { lines, ping: { ...result, to } }
 }
 
-export function run(net: Network, self: string, input: string): Output {
+function nc(net: Network, self: string, args: string[]): Output {
+  const [to, portText] = args.filter((a) => !a.startsWith('-'))
+  const port = Number(portText)
+  if (!to || !isIp(to) || !Number.isInteger(port) || port < 1 || port > 65535) return say(error('nc : il faut une adresse et un port.'), help('Exemple : nc -zv 192.168.1.1 443'))
+  const result = route(net, self, to)
+  const ok = result.ok && !!deviceById(net, result.path.at(-1)!).ports?.includes(port)
+  const text = ok ? `Connection to ${to} ${port} port [tcp] succeeded!` : `nc: connect to ${to} port ${port} (tcp) failed: ${result.ok ? 'Connection refused' : 'No route to host'}`
+  return { lines: [{ text }], port: { to, port, ok } }
+}
+
+/** `contacted` : adresses déjà jointes par ping ou nc, pour remplir la table ARP. */
+export function run(net: Network, self: string, input: string, contacted: string[] = []): Output {
   const [command = '', ...args] = input.trim().replace(/^sudo\s+/, '').split(/\s+/)
   switch (command.toLowerCase()) {
     case '': return say()
-    case 'ip': return ip(net, self, args)
+    case 'ip': return ip(net, self, args, contacted)
     case 'ping': return ping(net, self, args)
+    case 'nc': return nc(net, self, args)
     case 'clear': return { lines: [], clear: true }
     case 'help':
-    case 'aide': return say(help('ip a : mon adresse'), help('ip route : ma sortie'), help('ping <adresse> : est-ce que ça répond ?'), help('clear : effacer'))
+    case 'aide': return say(help('ip a : mon adresse'), help('ip route : ma sortie'), help('ip neigh : qui est derrière chaque adresse'), help('ping <adresse> : est-ce que ça répond ?'), help('nc -zv <adresse> <port> : ce port est-il ouvert ?'), help('clear : effacer'))
     default: return say(error(`${command} : commande introuvable`), help(ELSEWHERE[command.toLowerCase()] ?? 'Tape help pour voir les commandes.'))
   }
 }

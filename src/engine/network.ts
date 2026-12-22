@@ -1,5 +1,15 @@
 export type Nic = { dev: string; ip: string; prefix: number; mac: string; lan: string }
-export type Device = { id: string; name: string; nics: Nic[]; gateway?: string }
+export type Neighbour = { ip: string; mac: string }
+export type Device = {
+  id: string
+  name: string
+  nics: Nic[]
+  gateway?: string
+  /** Table ARP déjà remplie. Une entrée fausse détourne le trafic, comme un ARP spoofing. */
+  arp?: Neighbour[]
+  /** Ports TCP ouverts. */
+  ports?: number[]
+}
 /** `lans` associe chaque réseau local au switch qui le relie (null : câble direct). */
 export type Network = { devices: Device[]; lans: Record<string, string | null> }
 
@@ -22,7 +32,7 @@ export const deviceById = (net: Network, id: string) => {
 export type Route = { ok: boolean; path: string[]; routers: number }
 
 /** Achemine un paquet saut par saut, comme le ferait un vrai réseau : voisin direct, sinon passerelle. */
-// shortcut: ni ARP ni NAT visibles, à ajouter avec les missions 2 et 3 qui les enseignent.
+// shortcut: pas de NAT, à ajouter avec la mission de l'acte 1 qui l'enseigne.
 export function route(net: Network, fromId: string, dst: string): Route {
   let device = deviceById(net, fromId)
   const path = [device.id]
@@ -31,7 +41,8 @@ export function route(net: Network, fromId: string, dst: string): Route {
     const direct = device.nics.find((n) => sameNetwork(n.ip, dst, n.prefix))
     const nextIp = direct ? dst : device.gateway
     const nic = direct ?? device.nics.find((n) => nextIp && sameNetwork(n.ip, nextIp, n.prefix))
-    const next = nic && net.devices.find((d) => d.nics.some((n) => n.lan === nic.lan && n.ip === nextIp))
+    const mac = device.arp?.find((a) => a.ip === nextIp)?.mac
+    const next = nic && net.devices.find((d) => d.nics.some((n) => n.lan === nic.lan && (mac ? n.mac === mac : n.ip === nextIp)))
     if (!nic || !next || routers > 63) return { ok: false, path, routers }
     const link = net.lans[nic.lan]
     if (link) path.push(link)
@@ -40,4 +51,19 @@ export function route(net: Network, fromId: string, dst: string): Route {
     if (!next.nics.some((n) => n.ip === dst)) routers++
   }
   return { ok: true, path, routers }
+}
+
+/** Table ARP d'un appareil : ses entrées connues, puis celles apprises en contactant `contacted`. */
+export function neighbours(net: Network, id: string, contacted: string[]): (Neighbour | { ip: string; mac: null })[] {
+  const device = deviceById(net, id)
+  const table: (Neighbour | { ip: string; mac: null })[] = [...(device.arp ?? [])]
+  for (const dst of contacted) {
+    const direct = device.nics.find((n) => sameNetwork(n.ip, dst, n.prefix))
+    const ip = direct ? dst : device.gateway
+    if (!ip || table.some((a) => a.ip === ip) || device.nics.some((n) => n.ip === ip)) continue
+    const lan = (direct ?? device.nics[0])?.lan
+    const mac = net.devices.flatMap((d) => d.nics).find((n) => n.lan === lan && n.ip === ip)?.mac ?? null
+    table.push({ ip, mac })
+  }
+  return table
 }
