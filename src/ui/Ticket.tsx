@@ -25,9 +25,9 @@ export function Ticket({ mission, progress, away, table, error, canSubmit, onHin
     <section className="ticket" data-folded={folded || undefined} aria-label="Ticket en cours">
       <button type="button" className="fold" aria-expanded={!folded} onClick={() => setFolded(!folded)}>{folded ? 'Ouvrir' : 'Réduire'}</button>
       <div className="brief">
-      <ol className="steps" aria-label={`Étape ${progress.step + 1} sur ${mission.steps.length}`}>
+      {mission.steps.length > 1 && <ol className="steps" aria-label={`Étape ${progress.step + 1} sur ${mission.steps.length}`}>
         {mission.steps.map((_, i) => <li key={i} data-state={i < progress.step ? 'done' : i === progress.step ? 'now' : 'todo'} />)}
-      </ol>
+      </ol>}
       <p className="say"><b>Inès</b> <Rich text={step.say} onTerm={setTerm} /></p>
       <h1><Rich text={step.goal} onTerm={setTerm} /></h1>
       </div>
@@ -47,6 +47,7 @@ export function Ticket({ mission, progress, away, table, error, canSubmit, onHin
       {step.options && <div className="options">{step.options.map((o) => <button key={o} type="button" onClick={() => onChoose(o)}>{o.replace(/ (?=[:;?!»])/g, '\u00a0')}</button>)}</div>}
       <div className="actions">
         {step.expects === 'select' && !step.single && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Valider</button>}
+        {step.expects === 'case' && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Conclure (−{step.miss} XP si c’est faux)</button>}
         {next && <button type="button" onClick={onHint}>{progress.hints === 2 ? 'Solution' : 'Indice'} (−{next} XP)</button>}
       </div>
       </div>

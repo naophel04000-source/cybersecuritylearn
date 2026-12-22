@@ -167,7 +167,7 @@ describe('réseau', () => {
 
 describe('terminal', () => {
   it('complète commandes et chemins', () => {
-    expect(shell.complete(m, 'who')).toEqual({ value: 'whoami ', options: [] })
+    expect(shell.complete(m, 'whoa')).toEqual({ value: 'whoami ', options: [] })
     expect(shell.complete(m, 'cat no').value).toBe('cat notes.txt ')
     expect(shell.complete(m, 'ls | gr').value).toBe('ls | grep ')
     expect(shell.complete(m, 'cat Doc').value).toBe('cat Documents/')

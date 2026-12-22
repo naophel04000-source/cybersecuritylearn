@@ -6,6 +6,7 @@
   & [data-app='browser'] { --box: #23707f; }
   & [data-app='files'] { --box: #eeb436; }
   & [data-app='plan'] { --box: #6b5a8e; }
+  & [data-app='board'] { --box: #2b6674; }
   & [data-app='edit'] { --box: #4a568f; }
 }
 .d-wall { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
@@ -127,3 +128,34 @@
   .d-dock span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .d-launch { transition: none; } }
+
+/* Le tableau d'enquête : une tôle de conteneur, du papier aimanté et du fil rouge. */
+.d-board {
+  position: relative; height: 100%; overflow: auto; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 2.6rem; align-content: start; padding: 1.1rem; outline: 0;
+  background: repeating-linear-gradient(90deg, #0000 0 26px, #1d234230 26px 30px) #2b6674; color: var(--ink);
+  & svg:not(.d-icon) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  & svg path { fill: none; }
+  & > svg path { stroke: #e5574a; stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 2px 1px #0005); }
+}
+.b-mail { align-self: start; padding: .9rem 1rem 1.1rem; background: #fff; box-shadow: 0 3px 8px #0d102655; line-height: 1.9; }
+.b-mail hr { margin: .4rem 0; border: 0; border-top: 2px solid #1d234226; }
+.b-clue { display: inline; padding: .1rem 0; border: 0; border-bottom: 3px solid #e5574a; border-radius: 3px 3px 0 0; background: none; font-weight: 600; text-align: left; }
+.b-clue[data-linked] { background: #fbdcd7; }
+.d-board[data-held='card'] .b-clue, .b-clue:hover, .b-clue[aria-pressed='true'] { background: var(--yellow); }
+.b-cards { display: grid; align-content: start; gap: .5rem; }
+.b-card {
+  position: relative; display: flex; background: #fff3d3; box-shadow: 0 3px 8px #0d102655;
+  & button { border: 0; background: none; }
+  & [data-card] { flex: 1; display: grid; padding: .45rem .3rem .45rem 1.5rem; text-align: left; }
+  & [data-card]::before { content: ''; position: absolute; left: 5px; top: 50%; width: 11px; height: 11px; margin-top: -6px; border-radius: 50%; background: #e5574a; }
+  & [data-card] span { font: .8rem var(--mono); color: #4d5478; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &:has([aria-pressed='true']) { background: var(--yellow); }
+  & .b-drop { width: 40px; display: grid; place-items: center; }
+}
+.d-board[data-held='clue'] .b-card { outline: 3px solid var(--yellow); }
+.b-help { color: #fff; font-weight: 600; }
+.d-board :focus-visible { outline-color: var(--ink); }
+.d-pin { display: flex !important; align-items: center; gap: .4rem; padding: 0 .8rem !important; background: #e5574a !important; color: #1d1230; font-weight: 700; white-space: nowrap; }
+.d-pin:disabled { opacity: .5; }
+.d-term { display: grid; height: 100%; grid-template-rows: minmax(0, 1fr) auto; }
+.d-term > .d-pin { justify-self: end; margin: 6px 30px 8px 0; height: 40px; border: 0; border-radius: 4px; }

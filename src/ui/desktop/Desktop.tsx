@@ -22,6 +22,10 @@ type Props = {
   busy: boolean
   onRun: (cmd: string) => void
   plan: ReactNode
+  /** Tableau d'enquête : présent, il prend la place du plan à l'ouverture. */
+  board?: ReactNode
+  pinned?: string[]
+  onPin?: (key: string, title: string) => void
   editing: string | null
   onEditClose: () => void
   onVisit: (r: Response) => void
@@ -35,6 +39,7 @@ const APPS: [string, IconName, string][] = [
   ['files', 'files', 'Fichiers'],
   ['plan', 'plan', 'Plan du réseau'],
 ]
+const BOARD: [string, IconName, string] = ['board', 'board', 'Tableau d’enquête']
 const GAP = 12
 
 /** Place d'une fenêtre à l'ouverture, calculée depuis l'écran ; `n` décale les éditeurs. */
@@ -44,13 +49,15 @@ function place(id: string, { w: sw, h: sh }: Size, n = 0): Rect {
   const left = w - right - GAP * 3
   if (id === 'terminal') return { x: GAP, y: GAP, w: left, h: sh - GAP * 2 }
   if (id === 'plan') return { x: left + GAP * 2, y: GAP, w: right, h: Math.min(sh - GAP * 2, right * 0.5 + 48) }
+  if (id === 'board') return { x: left + GAP * 2, y: GAP, w: right, h: sh - GAP * 2 }
+  if (id === 'browser' && n < 0) return { x: GAP, y: GAP, w: left, h: sh - GAP * 2 }
   if (id === 'browser') return { x: 36, y: 32, w: Math.min(w - 72, 980), h: Math.min(sh - 44, 760) }
   const shift = id === 'files' ? 0 : 36 + (n % 4) * 28
   return { x: 64 + shift, y: 56 + shift, w: 440, h: 340 }
 }
 
 const front = (wins: Win[]) => wins.filter((w) => !w.min).sort((a, b) => b.z - a.z)[0]
-const nameOf = (id: string) => APPS.find(([app]) => app === id)?.[2] ?? id.split('/').at(-1)!
+const nameOf = (id: string) => [...APPS, BOARD].find(([app]) => app === id)?.[2] ?? id.split('/').at(-1)!
 const time = () => new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 
 function Clock() {
@@ -62,25 +69,27 @@ function Clock() {
   return <time>{now}</time>
 }
 
-export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan, editing, onEditClose, onVisit, onLeave }: Props) {
+export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan, board, pinned = [], onPin, editing, onEditClose, onVisit, onLeave }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const [screen, setScreen] = useState<Size>({ w: 0, h: 0 })
   const [wins, setWins] = useState<Win[]>([])
   const [asking, setAsking] = useState<string | null>(null)
+  /** Avec un tableau, le navigateur s'ouvre à côté plutôt que par-dessus. */
+  const start = board ? -1 : 0
   const dirty = useRef(new Set<string>())
   /** Fenêtre qui doit recevoir le clavier au prochain rendu. */
-  const wanted = useRef<string | null>('terminal')
+  const wanted = useRef<string | null>(board ? 'browser' : 'terminal')
 
   useLayoutEffect(() => {
     const el = stage.current!
     const measure = () => {
       const now = { w: el.clientWidth, h: el.clientHeight }
       setScreen(now)
-      setWins((all) => all.map((w) => (w.moved ? w : { ...w, rect: place(w.id, now) })))
+      setWins((all) => all.map((w) => (w.moved ? w : { ...w, rect: place(w.id, now, start) })))
     }
     const size = { w: el.clientWidth, h: el.clientHeight }
     setScreen(size)
-    setWins([{ id: 'plan', rect: place('plan', size), z: 1 }, { id: 'terminal', rect: place('terminal', size), z: 2 }])
+    setWins((board ? ['board', 'browser'] : ['plan', 'terminal']).map((id, z) => ({ id, rect: place(id, size, start), z: z + 1 })))
     const watch = new ResizeObserver(measure)
     watch.observe(el)
     return () => watch.disconnect()
@@ -100,7 +109,7 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
     setWins((all) => (front(all)?.id === id ? all : all.map((w) => (w.id === id ? { ...w, min: false, z: Math.max(...all.map((o) => o.z)) + 1 } : w))))
   function open(id: string) {
     wanted.current = id
-    setWins((all) => (all.some((w) => w.id === id) ? all : [...all, { id, rect: place(id, screen, all.length), z: 0 }]))
+    setWins((all) => (all.some((w) => w.id === id) ? all : [...all, { id, rect: place(id, screen, id === 'browser' ? start : all.length), z: 0 }]))
     raise(id)
   }
   /** Le clavier passe à la fenêtre suivante au lieu de se perdre. */
@@ -118,12 +127,14 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
     if (id === `edit:${editing}`) onEditClose()
   }
 
+  const apps = board ? [...APPS, BOARD] : APPS
   const single = screen.w < 860
   const top = front(wins)?.id
   const content = (id: string) => {
-    if (id === 'terminal') return <TerminalWindow {...{ machine, shell, entries, mark, busy, onRun }} />
-    if (id === 'browser') return <Browser net={net} device={machine.device} onVisit={onVisit} onFocus={() => raise(id)} />
+    if (id === 'terminal') return <TerminalWindow {...{ machine, shell, entries, mark, busy, onRun, onPin }} />
+    if (id === 'browser') return <Browser net={net} device={machine.device} onVisit={onVisit} onFocus={() => raise(id)} pinned={pinned} onPin={onPin} />
     if (id === 'files') return <Files machine={machine} onOpen={(path) => open(`edit:${path}`)} />
+    if (id === 'board') return board
     if (id === 'plan') return <div className="d-plan" data-focus tabIndex={-1}>{plan}</div>
     return <Editor machine={machine} shell={shell} path={id.slice(5)} asking={asking === id} onDirty={(d) => { d ? dirty.current.add(id) : dirty.current.delete(id); setAsking(null) }} onClose={() => close(id, true)} onQuit={() => close(id)} />
   }
@@ -135,7 +146,7 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
       <div className="d-stage" ref={stage}>
         {wins.map((w) => (
           <Window
-            key={w.id} id={w.id} title={nameOf(w.id)} icon={APPS.find(([app]) => app === w.id)?.[1] ?? 'edit'}
+            key={w.id} id={w.id} title={nameOf(w.id)} icon={[...APPS, BOARD].find(([app]) => app === w.id)?.[1] ?? 'edit'}
             rect={fit(w.rect, screen)} screen={screen} z={w.z} top={top === w.id} single={single} full={single || !!w.max} hidden={!!w.min || (single && top !== w.id)}
             onRect={(rect) => patch(w.id, { rect, moved: true })} onRaise={() => raise(w.id)} onMin={() => minimise(w.id)} onMax={() => patch(w.id, { max: !w.max })} onClose={() => close(w.id)}
           >
@@ -144,7 +155,7 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
         ))}
       </div>
       <div className="d-dock" role="toolbar" aria-label="Barre des tâches">
-        {[...APPS, ...editors].map(([id, icon, name]) => (
+        {[...apps, ...editors].map(([id, icon, name]) => (
           <button key={id} type="button" className="d-launch" data-app={id.split(':')[0]} data-open={wins.some((w) => w.id === id) || undefined} aria-pressed={top === id} aria-label={name} title={name} onClick={() => (top === id ? minimise(id) : open(id))}>
             <Icon name={icon} /><span>{name}</span>
           </button>

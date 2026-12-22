@@ -33,6 +33,18 @@ export function office(seed: number): World {
         'phare.example': '203.0.113.10',
         'meteo.example': '203.0.113.20',
         'wiki.example': '203.0.113.30',
+        'quai9.example': '203.0.113.10',
+        'ancre.example': '203.0.113.20',
+        'emploi.example': '203.0.113.30',
+      },
+      whois: {
+        'quai9.example': { age: 6210, owner: 'Quai 9 Manutention' },
+        'quai9-port.example': { age: 2, owner: 'masqué' },
+        'ancre.example': { age: 3105, owner: 'Ancre Réseau' },
+        'emploi.example': { age: 4420, owner: 'Emplois du port' },
+        'phare.example': { age: 5230, owner: 'Phare Recherche' },
+        'meteo.example': { age: 2980, owner: 'Météo du port' },
+        'wiki.example': { age: 3870, owner: 'Wiki du port' },
       },
       devices: [
         { id: 'poste', name: 'Ton poste', gateway, nics: [nic(`192.168.${lan}.${pick(20, 99)}`, 'bureau')] },

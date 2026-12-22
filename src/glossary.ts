@@ -7,6 +7,7 @@ export const GLOSSARY: Record<string, string> = {
   'adresse MAC': 'Le numéro inscrit dans la carte réseau d’un appareil. Il sert à livrer un paquet sur le même réseau.',
   'table ARP': 'La liste de ton poste : quelle MAC se trouve derrière quelle IP. On l’affiche avec ip neigh.',
   'DHCP': 'Le service qui distribue les adresses IP aux appareils. Il peut en donner une nouvelle.',
+  'domaine': 'Le nom après le @ d’un mail. La commande whois dit qui l’a déposé, et quand.',
   'port': 'Un numéro qui désigne un service sur une machine, comme une porte dans un immeuble.',
   'ARP spoofing': 'Mentir aux tables ARP pour recevoir les paquets destinés à un autre.',
   'ping': 'Envoie un petit message à une adresse et attend la réponse.',

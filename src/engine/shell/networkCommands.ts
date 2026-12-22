@@ -168,4 +168,15 @@ const curl: Run = (ctx) => {
   else print(ctx, lines)
 }
 
-export const NETWORK_COMMANDS: Record<string, Run> = { ip: (ctx) => engine(ctx, ctx.args), ping, nc, traceroute, ss, nslookup, host, dig, curl }
+const whois: Run = (ctx) => {
+  const name = (ctx.args[0] ?? usage('il manque un domaine')).toLowerCase()
+  if (name.includes('@')) fail('donne seulement le domaine, après le @')
+  const known = ctx.net.whois && Object.hasOwn(ctx.net.whois, name) ? ctx.net.whois[name]! : fail(`aucun domaine déposé sous le nom ${name}`)
+  print(ctx, [
+    `Domain Name: ${name}`,
+    `Creation Date: ${new Date(Date.now() - known.age * 864e5).toISOString().slice(0, 10)}  (il y a ${known.age > 730 ? `${Math.floor(known.age / 365)} ans` : `${known.age} jours`})`,
+    `Registrant: ${known.owner}`,
+  ])
+}
+
+export const NETWORK_COMMANDS: Record<string, Run> = { ip: (ctx) => engine(ctx, ctx.args), ping, nc, traceroute, ss, nslookup, host, dig, whois, curl }

@@ -7,6 +7,7 @@ const HOME = ''
 const BOOKMARKS = [
   { name: 'Intranet', url: 'http://intranet.quai9.lan/' },
   { name: 'Router', url: 'http://router.quai9.lan/' },
+  { name: 'Notre site', url: 'http://quai9.example/' },
   { name: 'Phare', url: 'http://phare.example/' },
   { name: 'Météo', url: 'http://meteo.example/' },
   { name: 'Wiki', url: 'http://wiki.example/' },
@@ -54,9 +55,9 @@ const problem = (r: Response, host: string) =>
     : r.error === 'unreachable' ? ['Site injoignable', `${host} ne répond pas.`, 'Le paquet s’est arrêté en route.']
       : ['Connexion refusée', `${host} est là, mais son port ${r.url.startsWith('https') ? 443 : 80} est fermé.`, '']
 
-type Props = { net: Network; device: string; onVisit: (r: Response) => void; onFocus: () => void }
+type Props = { net: Network; device: string; onVisit: (r: Response) => void; onFocus: () => void; pinned: string[]; onPin?: (key: string, title: string) => void }
 
-export function Browser({ net, device, onVisit, onFocus }: Props) {
+export function Browser({ net, device, onVisit, onFocus, pinned, onPin }: Props) {
   const [nav, setNav] = useState({ urls: [HOME], at: 0, load: 0, res: null as Response | null })
   const [text, setText] = useState('')
   const frame = useRef<HTMLIFrameElement>(null)
@@ -85,6 +86,7 @@ export function Browser({ net, device, onVisit, onFocus }: Props) {
   })
 
   const [title, what, hint] = nav.res?.error ? problem(nav.res, url.replace(/^https?:\/\/|[/?#].*$/g, '')) : []
+  const page = url.replace(/^https?:\/\/|[?#].*$/g, '')
   const links = BOOKMARKS.map((b) => (
     <button key={b.url} type="button" onClick={() => visit(b.url)}><b>{b.name}</b>{!nav.res && <span>{new URL(b.url).host}</span>}</button>
   ))
@@ -97,6 +99,9 @@ export function Browser({ net, device, onVisit, onFocus }: Props) {
         <button type="button" aria-label="Recharger" title="Recharger" disabled={url === HOME} onClick={() => show(nav.urls, nav.at)}><Icon name="reload" /></button>
         <button type="button" aria-label="Accueil" title="Accueil" onClick={() => visit(HOME)}><Icon name="home" /></button>
         <input data-focus aria-label="Adresse" placeholder="Adresse ou recherche" value={text} autoComplete="off" autoCapitalize="off" spellCheck={false} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} />
+        {onPin && nav.res?.status === 200 && (
+          <button type="button" className="d-pin" disabled={pinned.includes(page)} onClick={() => onPin(page, nav.res!.html.match(/<h1>(.*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, '') ?? page)}><Icon name="pin" />{pinned.includes(page) ? 'Épinglée' : 'Épingler'}</button>
+        )}
       </form>
       {nav.res && <nav className="d-marks" aria-label="Favoris">{links}</nav>}
       {!nav.res ? (

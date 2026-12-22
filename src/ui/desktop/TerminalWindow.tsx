@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Machine, Shell } from '../../engine/machine'
+import { Icon } from './icons'
 import type { Line } from '../../engine/terminal'
 
 export type Entry = Line & { prompt?: boolean }
-type Props = { machine: Machine; shell: Shell; entries: Entry[]; mark?: string; busy: boolean; onRun: (cmd: string) => void }
+type Props = { machine: Machine; shell: Shell; entries: Entry[]; mark?: string; busy: boolean; onRun: (cmd: string) => void; onPin?: (key: string, title: string) => void }
 
-export function TerminalWindow({ machine, shell, entries, mark, busy, onRun }: Props) {
+export function TerminalWindow({ machine, shell, entries, mark, busy, onRun, onPin }: Props) {
   const [value, setValue] = useState('')
   /** Nombre de commandes remontées dans l'historique. */
   const [back, setBack] = useState(0)
@@ -56,7 +57,10 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, onRun }: P
     }
   }
 
+  const last = machine.history.at(-1)?.replace(/\s+/g, ' ')
+
   return (
+    <div className="d-term">
     <div className="log" ref={log} role="log" onClick={() => !getSelection()?.toString() && input.current?.focus({ preventScroll: true })}>
       {entries.map((e, i) => (
         <pre key={i} data-tone={e.tone} data-prompt={e.prompt || undefined} className={e.mark && e.mark === mark ? 'marked' : undefined}>{e.text}</pre>
@@ -74,6 +78,8 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, onRun }: P
         <input id="cmd" ref={input} data-focus value={value} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => edit(e.target.value)} onKeyDown={onKeyDown} />
       </form>
       {options.length > 0 && <pre className="d-options">{options.join('   ')}</pre>}
+    </div>
+    {onPin && last && <button type="button" className="d-pin" onClick={() => onPin(`$ ${last.toLowerCase()}`, last)}><Icon name="pin" />Épingler la dernière commande</button>}
     </div>
   )
 }

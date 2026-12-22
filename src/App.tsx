@@ -6,6 +6,7 @@ import { shell } from './engine/shell'
 import { MISSIONS } from './missions'
 import { load, loadMachines, store, storeMachines } from './save'
 import { H, Scene, SPOTS, TRIP_MS, W, type Trip } from './ui/Scene'
+import { Board, type Pins } from './ui/desktop/Board'
 import { Desktop, type Entry } from './ui/desktop/Desktop'
 import { Ticket } from './ui/Ticket'
 import { World } from './ui/World'
@@ -24,6 +25,8 @@ const ABOUT: Record<string, string> = {
   phare: 'De l’autre côté de l’eau : Internet.',
 }
 
+const NO_PINS: Pins = { cards: [], links: {} }
+
 export function App() {
   const [index, setIndex] = useState(() => Math.max(0, MISSIONS.findIndex((m) => m.id === saved.mission)))
   const mission = MISSIONS[index]!
@@ -35,6 +38,7 @@ export function App() {
   const [seat, setSeat] = useState<string | null>(null)
   const [looking, setLooking] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
+  const [pins, setPins] = useState<Pins>(saved.pins ?? NO_PINS)
   const [zoom, setZoom] = useState(ZOOMS.includes(saved.zoom ?? 1) ? saved.zoom ?? 1 : 1)
   const [logs, setLogs] = useState<Record<string, Entry[]>>({})
   const [picked, setPicked] = useState<string[]>([])
@@ -48,7 +52,7 @@ export function App() {
   const step = mission.steps[progress.step]
   const done = isDone(mission, progress)
 
-  useEffect(() => store({ mission: mission.id, progress, best, zoom }), [mission, progress, best, zoom])
+  useEffect(() => store({ mission: mission.id, progress, best, zoom, pins }), [mission, progress, best, zoom, pins])
   useEffect(() => {
     document.documentElement.style.fontSize = `${zoom * 100}%`
   }, [zoom])
@@ -65,8 +69,8 @@ export function App() {
       return setError('Affiche d’abord ta table ARP dans le terminal.')
     const result = submit(mission, progress, world, a)
     setError(result.error)
-    if (result.progress === progress) return
     setProgress(result.progress)
+    if (result.progress.step === progress.step) return
     setPicked([])
     setTyped('')
     if (isDone(mission, result.progress)) setBest({ ...best, [mission.id]: Math.max(best[mission.id] ?? 0, reward(mission, result.progress)) })
@@ -142,6 +146,7 @@ export function App() {
     if (seat !== 'poste') setSeat(null)
     setLooking(null)
     setEditing(null)
+    setPins(NO_PINS)
     setPicked([])
     setTyped('')
     setBusy(false)
@@ -161,6 +166,9 @@ export function App() {
 
   const machine = seat && (machines.current[seat] ??= shell.create(world.net, seat))
   const intruder = world.net.devices.some((d) => d.id === 'intrus')
+  /** Reste affiché au bilan : on relit ses preuves avec la solution sous les yeux. */
+  const file = mission.steps.find((s) => s.board)?.board
+  const clues = file ? [...file.head.flatMap(([, parts]) => parts), ...file.body.flat()].flatMap((p) => (typeof p === 'string' ? [] : [p.id])) : []
   const seen = places.find((p) => p.id === looking)
   const sticker = world.net.devices.find((d) => d.id === looking)?.nics[0]?.mac
 
@@ -188,7 +196,7 @@ export function App() {
       <header>
         <strong>Quai Neuf</strong>
         <select aria-label="Mission" value={index} onChange={(e) => play(Number(e.target.value))}>
-          {MISSIONS.map((m, i) => <option key={m.id} value={i} disabled={i > 0 && !best[MISSIONS[i - 1]!.id]}>{i + 1}. {m.title}</option>)}
+          {MISSIONS.map((m, i) => <option key={m.id} value={i} disabled={i > 0 && !m.open && !best[MISSIONS[i - 1]!.id]}>{i + 1}. {m.title}</option>)}
         </select>
         <span>{total} XP</span>
         <button type="button" aria-label="Changer la taille du texte" onClick={() => setZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length]!)}>Aa</button>
@@ -200,6 +208,8 @@ export function App() {
           <Desktop
             key={`${progress.seed}${machine.device}`} machine={machine} shell={shell} net={world.net} plan={plan} busy={busy}
             entries={logs[machine.device] ?? []} mark={progress.hints >= 2 ? step?.mark : undefined}
+            board={file && <Board file={file} pins={pins} locked={done} onChange={(next) => { setPins(next); setError(null) }} />} pinned={pins.cards.map((c) => c.key)}
+            onPin={file && !done ? (key, title) => setPins((p) => (p.cards.some((c) => c.key === key) ? p : { ...p, cards: [...p.cards, { key, title }] })) : undefined}
             editing={editing} onEditClose={() => { setEditing(null); keep() }} onRun={onRun} onVisit={onVisit} onLeave={leave}
           />
         )}
@@ -220,11 +230,11 @@ export function App() {
           <dl>{mission.recap.map((r) => <div key={r.term}><dt>{r.term}</dt><dd>{r.text}</dd></div>)}</dl>
           </div>
           <div className="reply"><p className="say">À essayer sur ta VM Ubuntu : <code>{mission.practice}</code></p>
-          <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(index + 1)}>Mission suivante</button>}<button type="button" onClick={() => play(index)}>Rejouer avec d’autres adresses</button></div>
+          <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(index + 1)}>Mission suivante</button>}<button type="button" onClick={() => play(index)}>{file ? 'Refaire l’enquête' : 'Rejouer avec d’autres adresses'}</button></div>
         </div>
         </section>
       ) : (
-        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={!seat && !step?.visit} table={step?.table?.(world)} error={error} canSubmit={picked.length > 0} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer({ kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} />
+        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={!seat && !step?.visit} table={step?.table?.(world)} error={error} canSubmit={step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} />
       )}
     </main>
   )

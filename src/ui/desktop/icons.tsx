@@ -4,6 +4,8 @@ const PATHS = {
   browser: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18',
   files: 'M3 19V5h6l2 3h10v11Z',
   plan: 'M9 3h6v5H9ZM3 16h6v5H3ZM15 16h6v5h-6ZM12 8v4M6 16v-4h12v4',
+  board: 'M3 5h18v14H3ZM7 9h4M7 12h4M15 9v3l-4 4',
+  pin: 'M9 3h6l-1 7 4 4H6l4-4ZM12 14v7',
   edit: 'M6 3h8l4 4v14H6ZM9 11h6M9 15h6',
   up: 'M12 20V5M5 11l7-7 7 7',
   back: 'M20 12H5M11 5l-7 7 7 7',

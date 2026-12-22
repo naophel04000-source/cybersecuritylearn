@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { isDone, reward, start, submit, takeHint } from '../engine/mission'
 import { isIp } from '../engine/network'
+import { request } from '../engine/http'
 import { shell } from '../engine/shell'
 import { GLOSSARY } from '../glossary'
 import { MISSIONS } from '.'
+import { enqueteMail, PROOFS } from './enquete-mail'
 
 describe.each(MISSIONS)('mission $title', (m) => {
   it('se termine avec ses propres solutions, quelles que soient les adresses', () => {
@@ -47,6 +49,21 @@ describe.each(MISSIONS)('mission $title', (m) => {
   it('définit chaque terme cliquable', () => {
     for (const s of m.steps) for (const [, term] of (s.say + s.goal).matchAll(/\[([^\]]+)\]/g)) expect(GLOSSARY[term!], term).toBeTruthy()
   })
+})
+
+it('l’enquête : chaque preuve existe, se trouve en fouillant, et une erreur coûte des XP', () => {
+  const step = enqueteMail.steps[0]!
+  const w = enqueteMail.build(7, 0)
+  const keys = Object.values(PROOFS).flatMap((p) => p.from)
+  for (const key of keys.filter((k) => !k.startsWith('$'))) expect(request(w.net, 'poste', key).status, key).toBe(200)
+  expect(shell.execute(shell.create(w.net, 'poste'), w.net, 'whois quai9-port.example').lines[1]!.text).toContain('2 jours')
+  // Le détail de la photo n'est dans aucun texte ; les autres pages le montrent bien.
+  for (const [id, text] of [['nom', 'Oda Merrin'], ['absence', 'le 14'], ['logiciel', 'Amarre 3']] as const) expect(request(w.net, 'poste', PROOFS[id]!.from[0]!).html).toContain(text)
+  const right = step.solution(w)
+  if (right.kind !== 'case') throw new Error()
+  const wrong = submit(enqueteMail, start(7), w, { kind: 'case', links: { ...right.links, nom: right.links.porte! } })
+  expect(wrong.error).toContain('Oda Merrin')
+  expect(wrong.progress).toMatchObject({ step: 0, spent: 10 })
 })
 
 it('fait payer les indices, avec un minimum garanti', () => {

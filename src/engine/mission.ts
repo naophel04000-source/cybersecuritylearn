@@ -10,6 +10,7 @@ export type Answer =
   | { kind: 'port'; to: string; port: number; ok: boolean }
   | { kind: 'choice'; value: string }
   | { kind: 'look'; device: string }
+  | { kind: 'case'; links: Record<string, string> }
 
 export type Step = {
   say: string
@@ -29,15 +30,24 @@ export type Step = {
   visit?: string
   /** Fiche du ticket : étiquette relevée, contenu d'un paquet. Première ligne : les titres. */
   table?: (world: World) => string[][]
+  /** Enquête : un document dont chaque détail attend une preuve (expects: 'case'). */
+  board?: Board
+  /** Coût d'une réponse fausse, pour les formats sans guidage. */
+  miss?: number
   /** Renvoie null si c'est juste, sinon ce qui cloche. */
   check: (answer: Answer, world: World) => string | null
   solution: (world: World) => Answer
 }
 
+export type Clue = { id: string; text: string }
+export type Board = { head: [string, (string | Clue)[]][]; body: (string | Clue)[][] }
+
 export type Mission = {
   id: string
   title: string
   xp: number
+  /** Jouable sans avoir réussi la mission précédente. */
+  open?: boolean
   /** Le monde peut changer selon l'étape atteinte (panne réparée, intrus isolé). */
   build: (seed: number, step: number) => World
   steps: Step[]
@@ -61,5 +71,5 @@ export function submit(m: Mission, p: Progress, world: World, answer: Answer): {
   const step = m.steps[p.step]
   if (!step || step.expects !== answer.kind) return { progress: p, error: null }
   const error = step.check(answer, world)
-  return { progress: error ? p : { ...p, step: p.step + 1, hints: 0 }, error }
+  return { progress: error ? (step.miss ? { ...p, spent: p.spent + step.miss } : p) : { ...p, step: p.step + 1, hints: 0 }, error }
 }
