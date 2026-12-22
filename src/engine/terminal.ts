@@ -1,0 +1,72 @@
+import { broadcastOf, deviceById, isIp, networkOf, route, type Network, type Route } from './network'
+
+/** `mark` : ligne que l'indice peut surligner. */
+export type Line = { text: string; mark?: 'address' | 'gateway'; tone?: 'help' | 'error' }
+export type Output = { lines: Line[]; clear?: boolean; ping?: Route & { to: string } }
+
+export const COMMANDS = ['ip a', 'ip route', 'ping ', 'clear', 'help']
+
+const say = (...lines: Line[]): Output => ({ lines })
+const help = (text: string): Line => ({ text, tone: 'help' })
+const error = (text: string): Line => ({ text, tone: 'error' })
+
+/** Commandes d'un autre système : on oriente au lieu de seulement refuser. */
+const ELSEWHERE: Record<string, string> = {
+  ipconfig: 'Commande Windows. Sous Linux : ip a',
+  ifconfig: 'Ancienne commande. Aujourd’hui : ip a',
+  netstat: 'Ancienne commande. Pour les routes : ip route',
+  route: 'Ancienne commande. Aujourd’hui : ip route',
+}
+
+function ip(net: Network, self: string, args: string[]): Output {
+  const device = deviceById(net, self)
+  const what = args[0] ?? ''
+  const showOnly = args.length <= 1 || (args.length === 2 && ['show', 'list'].includes(args[1]!))
+  if (what && showOnly && 'address'.startsWith(what)) {
+    return say(
+      { text: '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536' },
+      { text: '    inet 127.0.0.1/8 scope host lo' },
+      ...device.nics.flatMap((n, i): Line[] => [
+        { text: `${i + 2}: ${n.dev}: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500` },
+        { text: `    link/ether ${n.mac}` },
+        { text: `    inet ${n.ip}/${n.prefix} brd ${broadcastOf(n.ip, n.prefix)} scope global ${n.dev}`, mark: 'address' },
+      ]),
+    )
+  }
+  if (what && showOnly && 'route'.startsWith(what)) {
+    return say(
+      ...(device.gateway ? [{ text: `default via ${device.gateway} dev ${device.nics[0]!.dev}`, mark: 'gateway' as const }] : []),
+      ...device.nics.map((n) => ({ text: `${networkOf(n.ip, n.prefix)}/${n.prefix} dev ${n.dev} scope link src ${n.ip}` })),
+    )
+  }
+  return say(error(what ? `ip : option « ${args.join(' ')} » inconnue ici.` : 'ip : il manque quoi afficher.'), help('Essaie : ip a ou ip route'))
+}
+
+function ping(net: Network, self: string, args: string[]): Output {
+  const rest = args[0] === '-c' ? args.slice(2) : args
+  const to = rest[0]
+  if (!to || rest.length > 1) return say(error('ping : il faut une adresse.'), help('Exemple : ping 192.168.1.1'))
+  if (!isIp(to)) return say(error(`ping : ${to} n’est pas une adresse IP valide.`), help('Quatre nombres de 0 à 255, séparés par des points.'))
+  if (to.startsWith('127.')) return say({ text: `64 bytes from ${to}: icmp_seq=1 ttl=64 time=0.03 ms` }, help('Ton poste se répond à lui-même.'))
+  const result = route(net, self, to)
+  const count = 3
+  const lines: Line[] = [{ text: `PING ${to} 56(84) bytes of data.` }]
+  for (let i = 1; i <= count; i++) {
+    lines.push({ text: result.ok ? `64 bytes from ${to}: icmp_seq=${i} ttl=${64 - result.routers} time=${(0.4 + result.routers * 0.7 + i / 10).toFixed(1)} ms` : `icmp_seq=${i} Destination Host Unreachable` })
+  }
+  lines.push({ text: `${count} packets transmitted, ${result.ok ? count : 0} received, ${result.ok ? 0 : 100}% packet loss` })
+  return { lines, ping: { ...result, to } }
+}
+
+export function run(net: Network, self: string, input: string): Output {
+  const [command = '', ...args] = input.trim().replace(/^sudo\s+/, '').split(/\s+/)
+  switch (command.toLowerCase()) {
+    case '': return say()
+    case 'ip': return ip(net, self, args)
+    case 'ping': return ping(net, self, args)
+    case 'clear': return { lines: [], clear: true }
+    case 'help':
+    case 'aide': return say(help('ip a : mon adresse'), help('ip route : ma sortie'), help('ping <adresse> : est-ce que ça répond ?'), help('clear : effacer'))
+    default: return say(error(`${command} : commande introuvable`), help(ELSEWHERE[command.toLowerCase()] ?? 'Tape help pour voir les commandes.'))
+  }
+}

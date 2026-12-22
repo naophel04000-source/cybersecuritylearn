@@ -1,0 +1,52 @@
+import type { Network } from './network'
+
+export type World = { net: Network; self: string }
+export type Answer =
+  | { kind: 'label'; device: string; value: string }
+  | { kind: 'select'; devices: string[] }
+  | { kind: 'ping'; to: string; ok: boolean }
+
+export type Step = {
+  say: string
+  goal: string
+  /** Du coup de pouce à la solution expliquée. */
+  hints: [string, string, string]
+  expects: Answer['kind']
+  /** Appareil dont l'adresse est à noter sur le plan. */
+  target?: string
+  mark?: 'address' | 'gateway'
+  /** Appareils cliquables. `single` : un clic suffit pour répondre. */
+  choices?: string[]
+  single?: boolean
+  /** Renvoie null si c'est juste, sinon ce qui cloche. */
+  check: (answer: Answer, world: World) => string | null
+  solution: (world: World) => Answer
+}
+
+export type Mission = {
+  id: string
+  title: string
+  xp: number
+  build: (seed: number) => World
+  steps: Step[]
+  recap: { term: string; text: string }[]
+  practice: string
+}
+
+export const HINT_COST = [5, 10, 15] as const
+
+export type Progress = { seed: number; step: number; hints: number; spent: number }
+export const start = (seed: number): Progress => ({ seed, step: 0, hints: 0, spent: 0 })
+
+export const isDone = (m: Mission, p: Progress) => p.step >= m.steps.length
+export const reward = (m: Mission, p: Progress) => Math.max(Math.round(m.xp * 0.4), m.xp - p.spent)
+
+export const takeHint = (p: Progress): Progress =>
+  p.hints >= 3 ? p : { ...p, hints: p.hints + 1, spent: p.spent + HINT_COST[p.hints as 0 | 1 | 2] }
+
+export function submit(m: Mission, p: Progress, world: World, answer: Answer): { progress: Progress; error: string | null } {
+  const step = m.steps[p.step]
+  if (!step || step.expects !== answer.kind) return { progress: p, error: null }
+  const error = step.check(answer, world)
+  return { progress: error ? p : { ...p, step: p.step + 1, hints: 0 }, error }
+}
