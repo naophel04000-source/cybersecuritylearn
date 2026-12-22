@@ -1,0 +1,70 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Machine, Shell } from '../../engine/machine'
+import type { Line } from '../../engine/terminal'
+
+export type Entry = Line & { prompt?: boolean }
+type Props = { machine: Machine; shell: Shell; entries: Entry[]; mark?: string; busy: boolean; onRun: (cmd: string) => void }
+
+export function TerminalWindow({ machine, shell, entries, mark, busy, onRun }: Props) {
+  const [value, setValue] = useState('')
+  /** Nombre de commandes remontées dans l'historique. */
+  const [back, setBack] = useState(0)
+  const [options, setOptions] = useState<string[]>([])
+  const input = useRef<HTMLInputElement>(null)
+  const log = useRef<HTMLDivElement>(null)
+
+  const toEnd = () => { log.current!.scrollTop = log.current!.scrollHeight }
+  useEffect(toEnd, [entries, options])
+  useEffect(() => {
+    // Couvre aussi le retour d'une fenêtre réduite, dont la hauteur était nulle.
+    const watch = new ResizeObserver(toEnd)
+    watch.observe(log.current!)
+    return () => watch.disconnect()
+  }, [])
+
+  const edit = (text: string, depth = 0) => {
+    setValue(text)
+    setBack(depth)
+    setOptions([])
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      const depth = Math.max(0, Math.min(machine.history.length, back + (e.key === 'ArrowUp' ? 1 : -1)))
+      edit(machine.history.at(-depth || machine.history.length) ?? '', depth)
+    } else if (e.key === 'Tab' && !e.shiftKey && value) {
+      e.preventDefault()
+      const found = shell.complete(machine, value)
+      edit(found.value)
+      setOptions(found.options.length > 1 ? found.options : [])
+    } else if (e.ctrlKey && e.key.toLowerCase() === 'l') {
+      e.preventDefault()
+      if (!busy) onRun('clear')
+    } else if (e.ctrlKey && e.key.toLowerCase() === 'c' && e.currentTarget.selectionStart === e.currentTarget.selectionEnd && !getSelection()?.toString()) {
+      e.preventDefault()
+      edit('')
+    }
+  }
+
+  return (
+    <div className="log" ref={log} role="log" onClick={() => !getSelection()?.toString() && input.current?.focus({ preventScroll: true })}>
+      {entries.map((e, i) => (
+        <pre key={i} data-tone={e.tone} data-prompt={e.prompt || undefined} className={e.mark && e.mark === mark ? 'marked' : undefined}>{e.text}</pre>
+      ))}
+      <form
+        data-busy={busy || undefined}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (busy) return
+          edit('')
+          onRun(value)
+        }}
+      >
+        <label htmlFor="cmd">{shell.prompt(machine)}</label>
+        <input id="cmd" ref={input} data-focus value={value} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => edit(e.target.value)} onKeyDown={onKeyDown} />
+      </form>
+      {options.length > 0 && <pre className="d-options">{options.join('   ')}</pre>}
+    </div>
+  )
+}
