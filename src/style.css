@@ -17,9 +17,11 @@ button { cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 body { background: #2a2547; }
-main { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; position: relative; overflow: hidden; }
+main { height: 100dvh; position: relative; overflow: hidden; --head: 3.2rem; --dock: 62px; }
+.view { position: absolute; inset: 0; }
+.view > .desktop { position: absolute; inset: var(--head) 0 0; height: auto; z-index: 1; }
 
-.stage { container-type: size; overflow: hidden; display: grid; justify-items: center; align-items: end; background: linear-gradient(#22305e, #6b5a8e 45%, #f2a97a 82%); }
+.stage { height: 100%; container-type: size; overflow: hidden; display: grid; justify-items: center; align-items: end; background: linear-gradient(#22305e, #6b5a8e 45%, #f2a97a 82%); }
 .map { position: relative; width: min(100cqw, 230.77cqh); aspect-ratio: 1200 / 520; container-type: inline-size; }
 .map svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .cables path { fill: none; stroke: #1d2342; stroke-width: 3.5; stroke-linejoin: round; }
@@ -48,27 +50,25 @@ main { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; p
 .note dd { margin: 0; white-space: nowrap; }
 .note b { font-family: var(--mono); font-weight: 600; }
 
-header { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 1rem; padding: .7rem 1rem; color: #fff; pointer-events: none; }
+header { position: absolute; z-index: 2; inset: 0 0 auto; height: var(--head); display: flex; align-items: center; gap: 1rem; padding: 0 1rem; color: #fff; pointer-events: none; }
+[data-seat] header { background: var(--night); }
+header strong, header span { white-space: nowrap; }
 header strong { margin-right: auto; font-size: 1.15rem; }
 header select { pointer-events: auto; min-height: 36px; padding: 0 .5rem; border: 0; border-radius: 6px; background: var(--ink); color: #fff; font: inherit; }
 header button { pointer-events: auto; min-width: 44px; min-height: 36px; border: 0; border-radius: 6px; background: var(--ink); color: #fff; }
 
-.desk { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); background: #2a2547; gap: 12px; padding: 12px; align-items: end; --desk: min(17.5rem, 50dvh); }
-.terminal { position: relative; height: var(--desk); border-radius: 8px; background: var(--night); color: #e9ecff; cursor: text; }
-.terminal.big { height: min(32rem, 62dvh); }
-.grow { position: absolute; top: .5rem; right: .9rem; padding: .25rem .6rem; border: 0; border-radius: 4px; background: #38437a; color: #fff; font-size: .85rem; }
-.log { height: 100%; overflow-y: auto; padding: .8rem 1rem; font: 1rem/1.5 var(--mono); }
-.log pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
-.log [data-prompt] { color: var(--teal); margin-top: .5rem; }
-.log [data-tone='help'] { color: var(--yellow); }
-.log [data-tone='error'] { color: #ff9d8a; }
-.log .marked { background: var(--yellow); color: var(--ink); }
-.log form { display: flex; gap: .6rem; margin-top: .3rem; }
-.log label { color: var(--teal); }
-.log input { flex: 1; border: 0; padding: 0; background: none; outline: 0; caret-color: var(--yellow); }
-
-.ticket { display: flex; flex-direction: column; gap: .5rem; height: var(--desk); overflow-y: auto; padding: 1rem 1.1rem; border-radius: 8px; background: var(--yellow); color: var(--ink); }
-.steps { display: flex; gap: 5px; padding: 0; list-style: none; }
+.ticket { position: absolute; z-index: 3; right: 12px; bottom: 12px; width: 400px; max-height: calc(100% - var(--head) - 24px); display: flex; flex-direction: column; gap: .5rem; overflow-y: auto; padding: 1rem 1.1rem; border-radius: 8px; background: var(--yellow); color: var(--ink); }
+[data-seat] .ticket { bottom: calc(var(--dock) + 12px); max-height: calc(100% - var(--head) - var(--dock) - 24px); }
+.ticket[data-folded] > :not(.fold, h1) { display: none; }
+.ticket[data-folded] h1 { font-size: 1rem; padding-right: 5rem; }
+.fold { position: absolute; top: .7rem; right: .8rem; min-height: 32px; padding: 0 .5rem; border: 0; border-radius: 4px; background: none; font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; }
+.fold:hover { background: #1d234222; }
+.away { font-weight: 600; }
+.look { position: absolute; z-index: 2; left: 12px; bottom: 12px; width: min(340px, calc(100% - 24px)); display: grid; justify-items: start; gap: .5rem; padding: 1rem 1.1rem; border-radius: 8px; background: var(--night); color: #fff; }
+.look h2 { font-size: 1.2rem; }
+.look code { font-family: var(--mono); color: var(--teal); white-space: nowrap; }
+.look button { min-height: 40px; padding: 0 .9rem; border: 0; border-radius: 6px; background: #38437a; font-weight: 600; }
+.steps { display: flex; gap: 5px; padding: 0; margin: .3rem 5rem .3rem 0; list-style: none; }
 .steps li { flex: 1; height: 6px; border-radius: 3px; background: #1d234233; }
 .steps [data-state='done'] { background: var(--ink); }
 .steps [data-state='now'] { background: #fff; }
@@ -91,10 +91,14 @@ header button { pointer-events: auto; min-width: 44px; min-height: 36px; border:
 .ticket dt { font-weight: 700; min-width: 6rem; }
 .ticket dd { margin: 0; }
 
+/* Écran étroit : le ticket passe sous l'ordinateur, sinon il cacherait la fenêtre ouverte. */
 @media (max-width: 860px) {
-  main { height: auto; min-height: 100dvh; grid-template-rows: auto auto; overflow: visible; }
-  .stage { container-type: normal; overflow-x: auto; justify-items: start; padding-top: 3rem; }
-  .map { width: max(100%, 860px); }
-  .desk { grid-template-columns: minmax(0, 1fr); }
-  .ticket { order: -1; height: auto; }
+  header { gap: .5rem; padding: 0 .6rem; }
+  header select { max-width: 11rem; }
+  .ticket { left: 12px; width: auto; max-height: 45%; }
+  main[data-seat] { display: grid; grid-template-rows: var(--head) minmax(0, 1fr) auto; }
+  [data-seat] :is(.view, .ticket) { position: relative; inset: auto; }
+  [data-seat] .view { grid-row: 2; }
+  [data-seat] .view > .desktop { inset: 0; }
+  [data-seat] .ticket { grid-row: 3; max-height: 40dvh; border-radius: 0; }
 }

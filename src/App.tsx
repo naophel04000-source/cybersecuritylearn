@@ -1,25 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isDone, reward, start, submit, takeHint, type Answer, type Progress } from './engine/mission'
-import { run } from './engine/terminal'
+import type { Response } from './engine/http'
+import type { Machine } from './engine/machine'
+import { shell } from './engine/shell'
 import { MISSIONS } from './missions'
-import { load, store } from './save'
+import { load, loadMachines, store, storeMachines } from './save'
 import { H, Scene, SPOTS, TRIP_MS, W, type Trip } from './ui/Scene'
-import { Terminal, type Entry } from './ui/Terminal'
+import { Desktop, type Entry } from './ui/desktop/Desktop'
 import { Ticket } from './ui/Ticket'
+import { World } from './ui/World'
 
 const ZOOMS = [1, 1.15, 1.3]
 const newSeed = () => Math.floor(Math.random() * 1e9)
 const saved = load()
 const valid = (p: Progress | undefined) => !!p && [p.seed, p.step, p.hints, p.spent].every(Number.isFinite)
 
+/** Ce qu'on lit en s'approchant d'un appareil qui n'est pas un ordinateur. */
+const ABOUT: Record<string, string> = {
+  imprimante: 'Elle attend des documents envoyés par le réseau.',
+  switch: 'Il relie les appareils d’un même réseau.',
+  router: 'Son état se lit dans ton navigateur : router.quai9.lan',
+  camera: 'Elle filme le quai.',
+  phare: 'De l’autre côté de l’eau : Internet.',
+}
+
 export function App() {
   const [index, setIndex] = useState(() => Math.max(0, MISSIONS.findIndex((m) => m.id === saved.mission)))
   const mission = MISSIONS[index]!
   const [progress, setProgress] = useState<Progress>(() => (valid(saved.progress) ? { ...saved.progress!, step: Math.min(saved.progress!.step, mission.steps.length) } : start(newSeed())))
   const [best, setBest] = useState<Record<string, number>>(saved.best ?? {})
-  const [contacted, setContacted] = useState<string[]>([])
+  const machines = useRef<Record<string, Machine>>(null)
+  machines.current ??= loadMachines(progress.seed)
+  /** L'ordinateur où l'on est assis, et l'appareil qu'on regarde de près. */
+  const [seat, setSeat] = useState<string | null>(null)
+  const [looking, setLooking] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const [zoom, setZoom] = useState(ZOOMS.includes(saved.zoom ?? 1) ? saved.zoom ?? 1 : 1)
-  const [entries, setEntries] = useState<Entry[]>([])
+  const [logs, setLogs] = useState<Record<string, Entry[]>>({})
   const [picked, setPicked] = useState<string[]>([])
   const [typed, setTyped] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -36,6 +53,11 @@ export function App() {
     document.documentElement.style.fontSize = `${zoom * 100}%`
   }, [zoom])
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  const keep = () => storeMachines(progress.seed, machines.current!)
+  useEffect(() => {
+    addEventListener('pagehide', keep)
+    return () => removeEventListener('pagehide', keep)
+  })
 
   function answer(a: Answer) {
     const result = submit(mission, progress, world, a)
@@ -48,29 +70,55 @@ export function App() {
     else document.getElementById('cmd')?.focus({ preventScroll: true })
   }
 
+  // Un ping dure trois secondes : sa réponse doit lire la partie du moment, pas celle du départ.
+  const latest = useRef(answer)
+  useEffect(() => { latest.current = answer })
+
+  function use(id: string) {
+    if (id !== 'poste' && id !== 'serveur') return setLooking(id)
+    machines.current![id] ??= shell.create(world.net, id)
+    setLooking(null)
+    setSeat(id)
+  }
+
+  function leave() {
+    keep()
+    setSeat(null)
+    setEditing(null)
+  }
+
   function onRun(cmd: string) {
-    const out = run(world.net, world.self, cmd, contacted)
-    if (out.clear) return setEntries([])
-    const prompt: Entry = { text: `tech@quai9:~$ ${cmd}`, prompt: true }
+    const machine = machines.current![seat!]!
+    const add = (...lines: Entry[]) => setLogs((all) => ({ ...all, [machine.device]: [...(all[machine.device] ?? []), ...lines] }))
+    const prompt: Entry = { text: shell.prompt(machine) + cmd, prompt: true }
+    const out = shell.execute(machine, world.net, cmd)
+    keep()
+    if (out.exit) return leave()
+    if (out.edit) setEditing(out.edit)
+    if (out.clear) return setLogs((all) => ({ ...all, [machine.device]: out.lines }))
     const { ping, port } = out
-    const to = ping?.to ?? port?.to
-    if (to) setContacted((c) => [...c, to])
     if (!ping) {
-      setEntries((e) => [...e, prompt, ...out.lines])
+      add(prompt, ...out.lines)
       if (port) answer({ kind: 'port', ...port })
       return
     }
     setBusy(true)
     setTrip({ id: Date.now(), path: ping.path, ok: ping.ok })
-    setEntries((e) => [...e, prompt, out.lines[0]!])
-    timers.current = out.lines.slice(1).map((l, i, all) =>
-      window.setTimeout(() => {
-        setEntries((e) => [...e, l])
-        if (i < all.length - 1) return
-        setBusy(false)
-        answer({ kind: 'ping', to: ping.to, ok: ping.ok })
-      }, (TRIP_MS / all.length) * (i + 1)),
-    )
+    const [first, ...rest] = out.lines
+    add(prompt, ...(first ? [first] : []))
+    const end = () => {
+      setBusy(false)
+      latest.current({ kind: 'ping', to: ping.to, ok: ping.ok })
+    }
+    // Sortie filtrée (« ping … | grep ») : rien à égrener, mais le paquet voyage quand même.
+    if (!rest.length) timers.current = [window.setTimeout(end, TRIP_MS)]
+    else timers.current = rest.map((l, i) => window.setTimeout(() => { add(l); if (i === rest.length - 1) end() }, (TRIP_MS / rest.length) * (i + 1)))
+  }
+
+  function onVisit({ ip, route }: Response) {
+    const { contacted } = machines.current![seat!]!
+    if (ip && !contacted.includes(ip)) contacted.push(ip)
+    if (route && !busy) setTrip({ id: Date.now(), path: route.path, ok: route.ok })
   }
 
   function pick(id: string) {
@@ -83,8 +131,12 @@ export function App() {
     timers.current.forEach(clearTimeout)
     setIndex(next)
     setProgress(start(newSeed()))
-    setEntries([])
-    setContacted([])
+    // shortcut: les fichiers créés repartent à zéro avec les nouvelles adresses, à garder quand une mission s'étalera sur plusieurs parties.
+    machines.current = {}
+    setLogs({})
+    setSeat(null)
+    setLooking(null)
+    setEditing(null)
     setPicked([])
     setTyped('')
     setBusy(false)
@@ -102,9 +154,13 @@ export function App() {
   const known = (id: string) => mission.steps.every((s, i) => s.target !== id || i < progress.step)
   const places = [...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }]
 
-  return (
-    <main>
-      <Scene trip={trip} intruder={world.net.devices.some((d) => d.id === 'intrus')}>
+  const machine = seat && machines.current[seat]
+  const intruder = world.net.devices.some((d) => d.id === 'intrus')
+  const seen = places.find((p) => p.id === looking)
+  const sticker = world.net.devices.find((d) => d.id === looking)?.nics[0]?.mac
+
+  const plan = (
+      <Scene trip={trip} intruder={intruder}>
         {places.map(({ id, name, ip }) => {
           const style = spot(id)
           const label = <><span>{name}</span>{ip && <b>{known(id) ? ip : '?'}</b>}</>
@@ -126,7 +182,10 @@ export function App() {
           </dl>
         ))}
       </Scene>
+  )
 
+  return (
+    <main data-seat={seat || undefined}>
       <header>
         <strong>Quai Neuf</strong>
         <select aria-label="Mission" value={index} onChange={(e) => play(Number(e.target.value))}>
@@ -136,19 +195,36 @@ export function App() {
         <button type="button" aria-label="Changer la taille du texte" onClick={() => setZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length]!)}>Aa</button>
       </header>
 
-      <div className="desk">
-        <Terminal entries={entries} busy={busy} mark={progress.hints >= 2 ? step?.mark : undefined} onRun={onRun} />
-        {done ? (
-          <section className="ticket" aria-label="Bilan">
-            <h1>Mission réussie : +{reward(mission, progress)} XP</h1>
-            <dl>{mission.recap.map((r) => <div key={r.term}><dt>{r.term}</dt><dd>{r.text}</dd></div>)}</dl>
-            <p className="say">À essayer sur ta VM Ubuntu : <code>{mission.practice}</code></p>
-            <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(index + 1)}>Mission suivante</button>}<button type="button" onClick={() => play(index)}>Rejouer avec d’autres adresses</button></div>
-          </section>
-        ) : (
-          <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} error={error} canSubmit={picked.length > 0} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer({ kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} />
+      <div className="view">
+        <World devices={places} intruder={intruder} paused={!!seat} goto={done || looking ? undefined : 'poste'} onUse={use} />
+        {machine && (
+          <Desktop
+            key={machine.device} machine={machine} shell={shell} net={world.net} plan={plan} busy={busy}
+            entries={logs[machine.device] ?? []} mark={progress.hints >= 2 ? step?.mark : undefined}
+            editing={editing} onEditClose={() => { setEditing(null); keep() }} onRun={onRun} onVisit={onVisit} onLeave={leave}
+          />
         )}
       </div>
+
+      {seen && !seat && (
+        <section className="look" aria-label={seen.name}>
+          <h2>{seen.name}</h2>
+          <p>{ABOUT[seen.id] ?? 'Personne ne sait qui a branché ça.'}</p>
+          {sticker && <p>Étiquette, MAC : <code>{sticker}</code></p>}
+          <button type="button" onClick={() => setLooking(null)}>Fermer</button>
+        </section>
+      )}
+
+      {done ? (
+        <section className="ticket" aria-label="Bilan">
+          <h1>Mission réussie : +{reward(mission, progress)} XP</h1>
+          <dl>{mission.recap.map((r) => <div key={r.term}><dt>{r.term}</dt><dd>{r.text}</dd></div>)}</dl>
+          <p className="say">À essayer sur ta VM Ubuntu : <code>{mission.practice}</code></p>
+          <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(index + 1)}>Mission suivante</button>}<button type="button" onClick={() => play(index)}>Rejouer avec d’autres adresses</button></div>
+        </section>
+      ) : (
+        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={!seat} error={error} canSubmit={picked.length > 0} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer({ kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} />
+      )}
     </main>
   )
 }

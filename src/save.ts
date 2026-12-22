@@ -1,7 +1,10 @@
+import type { Machine } from './engine/machine'
 import type { Progress } from './engine/mission'
 
 export type Save = { mission: string; progress: Progress; best: Record<string, number>; zoom: number }
 const KEY = 'quai-neuf:v1'
+/** À part : un disque trop gros pour le navigateur ne doit pas emporter les XP avec lui. */
+const DISKS = 'quai-neuf:postes'
 
 export function load(): Partial<Save> {
   try {
@@ -19,5 +22,24 @@ export function store(save: Save) {
     localStorage.setItem(KEY, JSON.stringify(save))
   } catch {
     // Stockage bloqué par le navigateur : la partie continue, sans sauvegarde.
+  }
+}
+
+/** Les ordinateurs de la partie `seed`, avec leurs fichiers. */
+export function loadMachines(seed: number): Record<string, Machine> {
+  try {
+    // Sans prototype : un fichier nommé « __proto__ » reste un simple fichier.
+    const save = JSON.parse(localStorage.getItem(DISKS) ?? '{}', (key, value) => (key === 'entries' && value ? Object.assign(Object.create(null), value) : value))
+    return save?.seed === seed && Object.values(save.machines).every((m) => (m as Machine).root.type === 'dir') ? save.machines : {}
+  } catch {
+    return {}
+  }
+}
+
+export function storeMachines(seed: number, machines: Record<string, Machine>) {
+  try {
+    localStorage.setItem(DISKS, JSON.stringify({ seed, machines }))
+  } catch {
+    // Disque trop gros ou stockage bloqué : les fichiers durent jusqu'à la fermeture de la page.
   }
 }

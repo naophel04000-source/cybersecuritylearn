@@ -1,6 +1,6 @@
 # Quai Neuf (nom provisoire)
 
-Jeu pour apprendre le réseau et la cybersécurité en agissant : un terminal, un plan animé du bâtiment et des tickets très courts.
+Jeu pour apprendre le réseau et la cybersécurité en agissant : un personnage qui marche dans l'entreprise, de vrais postes de travail (terminal, navigateur, fichiers) et des tickets très courts.
 
 ## Lancer
 
@@ -14,9 +14,12 @@ npm run e2e      # joue la mission dans un navigateur (Playwright requis)
 
 ## Organisation
 
-- `src/engine` : réseau, terminal et règles de mission, sans interface
+- `src/engine` : réseau, web du jeu et règles de mission, sans interface
+- `src/engine/shell` : le terminal (disque, droits, pipes, commandes) ; tout est simulé, rien ne sort du navigateur
+- `src/sites` : les sites du web du jeu
 - `src/missions` : une mission = un fichier de données
-- `src/ui` : décor, terminal, ticket
+- `src/ui` : le monde où l'on marche, le plan, le ticket
+- `src/ui/desktop` : le bureau d'un ordinateur et ses fenêtres
 
 ## Règles d'interface
 

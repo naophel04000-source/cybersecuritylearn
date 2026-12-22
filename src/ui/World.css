@@ -1,0 +1,26 @@
+.world { position: relative; width: 100%; height: 100%; overflow: clip; background: linear-gradient(#22305e, #6b5a8e 38%, #f2a97a 68%); cursor: pointer; user-select: none; touch-action: manipulation; }
+.world-map { position: absolute; left: 0; aspect-ratio: 1200 / 520; }
+.world-map svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+.spot { position: absolute; padding: 0; border: 0; border-radius: 8px; background: none; }
+.spot:focus-visible { outline: 3px solid #f4bf45; }
+.spot span { position: absolute; bottom: calc(100% + 4px); left: 50%; translate: -50%; padding: .2rem .6rem; border-radius: 6px; background: #1d2342; color: #fff; font-size: .95rem; line-height: 1.3; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.spot:is(:hover, :focus-visible, [data-near]) span { opacity: 1; z-index: 1; }
+.spot[data-goto] span { background: #f4bf45; color: #1d2342; }
+.spot[data-goto]:not(:hover, :focus-visible, [data-near])::after { content: ''; position: absolute; bottom: calc(100% + 6px); left: 50%; width: 20px; height: 13px; margin-left: -10px; background: #f4bf45; clip-path: polygon(0 0, 100% 0, 50% 100%); animation: bob 1.1s ease-in-out infinite alternate; }
+
+.world .led { animation: led 1.7s steps(1) infinite; }
+.world g:nth-child(even) > .led { animation-duration: 2.3s; animation-delay: -.8s; }
+.world .glint { animation: drift 5s ease-in-out infinite alternate; }
+.world .glint:nth-of-type(even) { animation-direction: alternate-reverse; }
+.world .beam { transform-origin: 1090px 163px; animation: sweep 9s ease-in-out infinite alternate; }
+.world[data-paused] * { animation-play-state: paused; }
+
+@keyframes bob { to { translate: 0 -6px; } }
+@keyframes led { 55% { fill: #f4bf45; } 62% { fill: #6fd6c5; } 80% { fill: #38437a; } 88% { fill: #6fd6c5; } }
+@keyframes drift { from { transform: translateX(-9px); } to { transform: translateX(9px); } }
+@keyframes sweep { from { transform: scaleX(1); } to { transform: scaleX(-1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .world *, .world *::after { animation: none; transition: none; }
+}
