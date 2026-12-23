@@ -5,6 +5,9 @@ import { request } from '../engine/http'
 import { shell } from '../engine/shell'
 import { GLOSSARY } from '../glossary'
 import { MISSIONS } from '.'
+import { escape } from '../sites/escape'
+import { frame } from './demo'
+import { DEMOS } from './demos'
 import { enqueteMail, PROOFS } from './enquete-mail'
 
 describe.each(MISSIONS)('mission $title', (m) => {
@@ -89,4 +92,29 @@ it('garde l’étape et explique après une erreur', () => {
   const r = submit(m, start(7), m.build(7, 0), { kind: 'label', device: 'poste', value: '127.0.0.1' })
   expect(r.progress.step).toBe(0)
   expect(r.error).toContain('eth0')
+})
+
+describe.each(Object.entries(DEMOS).flatMap(([id, all]) => all.map((demo) => ({ id, demo, step: demo.step }))))('démonstration $id, étape $step', ({ id, demo, step }) => {
+  const count = demo.beats(demo.build()).length
+  const frames = Array.from({ length: count }, (_, i) => frame(demo, i))
+  it('prépare une étape qui existe, en peu de mots', () => {
+    expect(MISSIONS.find((m) => m.id === id)?.steps[step]).toBeTruthy()
+    expect(count).toBeLessThanOrEqual(9)
+    for (const { beat } of frames) {
+      expect(beat.say.split(/\s+/).length, beat.say).toBeLessThanOrEqual(20)
+      for (const [, term] of beat.say.matchAll(/\[([^\]]+)\]/g)) expect(GLOSSARY[term!], term).toBeTruthy()
+    }
+  })
+  it('ne montre que des gestes qui marchent, et surligne ce qui est à l’écran', () => {
+    for (const { beat, after, page } of frames) {
+      expect(after.filter((l) => l.tone === 'error'), beat.cmd).toEqual([])
+      if (beat.visit) expect(page!.res.status, beat.say).toBe(200)
+      const text = beat.visit ? page!.res.html : after.filter((l) => !l.prompt).map((l) => l.text).join('\n')
+      if (beat.mark) expect(text.includes(beat.mark) || text.includes(escape(beat.mark)), beat.mark).toBe(true)
+    }
+  })
+})
+
+it('chaque mission commence par une démonstration', () => {
+  for (const m of MISSIONS) expect(DEMOS[m.id]?.[0]?.step, m.id).toBe(0)
 })

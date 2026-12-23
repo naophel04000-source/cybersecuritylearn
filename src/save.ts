@@ -2,7 +2,7 @@ import type { Machine } from './engine/machine'
 import type { Progress } from './engine/mission'
 import type { Pins } from './ui/desktop/Board'
 
-export type Save = { mission: string; progress: Progress; best: Record<string, number>; zoom: number; pins: Pins }
+export type Save = { mission: string; progress: Progress; best: Record<string, number>; zoom: number; pins: Pins; /** Démonstrations déjà vues. */ demos: string[] }
 const KEY = 'quai-neuf:v1'
 /** À part : un disque trop gros pour le navigateur ne doit pas emporter les XP avec lui. */
 const DISKS = 'quai-neuf:postes'

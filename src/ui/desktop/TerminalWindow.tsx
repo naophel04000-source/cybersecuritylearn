@@ -4,9 +4,9 @@ import { Icon } from './icons'
 import type { Line } from '../../engine/terminal'
 
 export type Entry = Line & { prompt?: boolean }
-type Props = { machine: Machine; shell: Shell; entries: Entry[]; mark?: string; busy: boolean; pinned: string[]; onRun: (cmd: string) => void; onPin?: (key: string, title: string) => void }
+type Props = { machine: Machine; shell: Shell; entries: Entry[]; mark?: string; busy: boolean; pinned: string[]; onRun: (cmd: string) => void; onPin?: (key: string, title: string) => void; /** Démonstration : commande en cours de frappe, et bout de texte à lire. */ demo?: { typing: string; mark?: string } }
 
-export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, onRun, onPin }: Props) {
+export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, onRun, onPin, demo }: Props) {
   const [value, setValue] = useState('')
   /** Nombre de commandes remontées dans l'historique. */
   const [back, setBack] = useState(0)
@@ -14,8 +14,11 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, on
   const input = useRef<HTMLInputElement>(null)
   const log = useRef<HTMLDivElement>(null)
 
-  const toEnd = () => { log.current!.scrollTop = log.current!.scrollHeight }
-  useEffect(toEnd, [entries, options])
+  const toEnd = () => {
+    log.current!.scrollTop = log.current!.scrollHeight
+    log.current!.querySelector('mark')?.scrollIntoView({ block: 'nearest' })
+  }
+  useEffect(toEnd, [entries, options, demo?.mark])
   useEffect(() => {
     // Couvre aussi le retour d'une fenêtre réduite, dont la hauteur était nulle.
     const watch = new ResizeObserver(toEnd)
@@ -59,12 +62,14 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, on
 
   const last = machine.history.at(-1)?.replace(/\s+/g, ' ')
   const key = `$ ${last?.toLowerCase()}`
+  /** La dernière ligne qui contient le bout à lire : c'est celle dont on parle. */
+  const lit = demo?.mark ? entries.findLastIndex((e) => !e.prompt && e.text.includes(demo.mark!)) : -1
 
   return (
     <div className="d-term">
     <div className="log" ref={log} role="log" onClick={() => !getSelection()?.toString() && input.current?.focus({ preventScroll: true })}>
       {entries.map((e, i) => (
-        <pre key={i} data-tone={e.tone} data-prompt={e.prompt || undefined} className={e.mark && e.mark === mark ? 'marked' : undefined}>{e.text}</pre>
+        <pre key={i} data-tone={e.tone} data-prompt={e.prompt || undefined} className={e.mark && e.mark === mark ? 'marked' : undefined}>{i === lit ? <>{e.text.slice(0, e.text.indexOf(demo!.mark!))}<mark>{demo!.mark}</mark>{e.text.slice(e.text.indexOf(demo!.mark!) + demo!.mark!.length)}</> : e.text}</pre>
       ))}
       <form
         data-busy={busy || undefined}
@@ -76,7 +81,7 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, on
         }}
       >
         <label htmlFor="cmd">{shell.prompt(machine)}</label>
-        <input id="cmd" ref={input} data-focus value={value} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => edit(e.target.value)} onKeyDown={onKeyDown} />
+        {demo ? <span className="typed">{demo.typing}</span> : <input id="cmd" ref={input} data-focus value={value} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => edit(e.target.value)} onKeyDown={onKeyDown} />}
       </form>
       {options.length > 0 && <pre className="d-options">{options.join('   ')}</pre>}
     </div>

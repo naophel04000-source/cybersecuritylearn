@@ -9,6 +9,11 @@ export const SPOTS: Record<string, [number, number]> = {
   router: [640, 300], intrus: [520, 456], camera: [880, 196], phare: [1090, 112],
 }
 
+export const spotStyle = (id: string) => {
+  const [x, y] = SPOTS[id]!
+  return { left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%` }
+}
+
 type Points = [number, number][]
 const CABLES: Record<string, Points> = {
   'poste>switch': [[230, 236], [230, 262], [392, 262], [392, 334]],

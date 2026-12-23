@@ -3,7 +3,7 @@ import { HINT_COST, type Mission, type Progress } from '../engine/mission'
 import { GLOSSARY } from '../glossary'
 
 /** `code` devient du code, [terme] un mot cliquable. */
-function Rich({ text, onTerm }: { text: string; onTerm: (term: string) => void }) {
+export function Rich({ text, onTerm }: { text: string; onTerm: (term: string) => void }) {
   // Une ponctuation double ne commence jamais une ligne.
   return text.replace(/ (?=[:;?!»])|(?<=«) /g, '\u00a0').split(/(`[^`]+`|\[[^\]]+\])/).map((part, i) => {
     const inner = part.slice(1, -1)
@@ -13,9 +13,16 @@ function Rich({ text, onTerm }: { text: string; onTerm: (term: string) => void }
   })
 }
 
-type Props = { mission: Mission; progress: Progress; /** Où aller s'asseoir, sinon null. */ away: string | null; /** Jauge de 0 à 100. */ noise?: number; table?: string[][]; error: string | null; canSubmit: boolean; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void }
+export const Table = ({ rows }: { rows: string[][] }) => (
+  <table>
+    <thead><tr>{rows[0]!.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
+    <tbody>{rows.slice(1).map((row) => <tr key={row[0]}>{row.map((c, i) => (i ? <td key={i}>{c}</td> : <th key={i}>{c}</th>))}</tr>)}</tbody>
+  </table>
+)
 
-export function Ticket({ mission, progress, away, noise, table, error, canSubmit, onHint, onSubmit, onChoose }: Props) {
+type Props = { mission: Mission; progress: Progress; /** Où aller s'asseoir, sinon null. */ away: string | null; /** Jauge de 0 à 100. */ noise?: number; table?: string[][]; error: string | null; canSubmit: boolean; /** Une démonstration prépare cette étape ; `new` tant qu'elle n'a pas été vue. */ demo?: 'new' | 'seen'; onDemo: () => void; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void }
+
+export function Ticket({ mission, progress, away, noise, table, error, canSubmit, demo, onDemo, onHint, onSubmit, onChoose }: Props) {
   const [term, setTerm] = useState<string | null>(null)
   const [folded, setFolded] = useState(false)
   const step = mission.steps[progress.step]!
@@ -31,12 +38,7 @@ export function Ticket({ mission, progress, away, noise, table, error, canSubmit
       <p className="say"><b>Inès</b> <Rich text={step.say} onTerm={setTerm} /></p>
       <h1><Rich text={step.goal} onTerm={setTerm} /></h1>
       </div>
-      {table && (
-        <table>
-          <thead><tr>{table[0]!.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
-          <tbody>{table.slice(1).map((row) => <tr key={row[0]}>{row.map((c, i) => (i ? <td key={i}>{c}</td> : <th key={i}>{c}</th>))}</tr>)}</tbody>
-        </table>
-      )}
+      {table && <Table rows={table} />}
       <div className="reply">
       <div className="notes" aria-live="polite">
         {term && <p>{GLOSSARY[term]}</p>}
@@ -50,6 +52,7 @@ export function Ticket({ mission, progress, away, noise, table, error, canSubmit
         {step.expects === 'select' && !step.single && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Valider</button>}
         {step.expects === 'disk' && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Rejouer l’attaque</button>}
         {step.expects === 'case' && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Conclure (−{step.miss} XP si c’est faux)</button>}
+        {demo && <button type="button" className={demo === 'new' ? 'main' : undefined} onClick={onDemo}>{demo === 'new' ? 'Voir la démo' : 'Revoir la démo'}</button>}
         {next && <button type="button" onClick={onHint}>{progress.hints === 2 ? 'Solution' : 'Indice'} (−{next} XP)</button>}
       </div>
       </div>

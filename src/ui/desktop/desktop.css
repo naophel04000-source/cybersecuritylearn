@@ -56,7 +56,7 @@
 
 .d-body .log {
   height: 100%; overflow-y: auto; padding: .7rem 1rem 1.2rem; font: 1rem/1.5 var(--mono); cursor: text;
-  & pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+  & pre { min-height: 1lh; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
   & [data-prompt] { color: var(--teal); margin-top: .4rem; }
   & [data-tone='help'] { color: var(--yellow); }
   & [data-tone='error'] { color: #ff9d8a; }

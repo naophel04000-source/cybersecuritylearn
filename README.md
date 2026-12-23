@@ -33,6 +33,7 @@ npm run e2e      # joue la mission dans un navigateur (Playwright requis)
 2. Le joueur agit avant de lire. Une définition s'ouvre au clic, jamais d'office.
 3. Une erreur dit quoi regarder ensuite. Les indices coûtent des XP ; dans une enquête, une conclusion fausse aussi.
 4. Le dernier indice donne toujours la solution.
+5. Avant chaque mission, une démonstration : Inès fait le geste sur un autre exemple, à l'écran, puis le joueur le refait seul. Elle se passe, se revoit gratuitement et ne montre jamais la réponse (`src/missions/demos.ts`).
 
 ## Un format par type de mission
 

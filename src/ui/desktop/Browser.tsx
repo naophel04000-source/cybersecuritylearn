@@ -6,6 +6,8 @@ import { escape } from '../../sites/escape'
 import { Icon } from './icons'
 
 const HOME = ''
+export type Page = { url: string; res: Response }
+export type Guide = { fill?: string; mark?: string }
 const BOOKMARKS = [
   { name: 'Intranet', url: 'http://intranet.quai9.lan/' },
   { name: 'Router', url: 'http://router.quai9.lan/' },
@@ -26,7 +28,8 @@ code{font-family:'Atkinson Hyperlegible Mono Variable',ui-monospace,monospace;ba
 table{border-collapse:collapse;width:100%;margin-bottom:1rem}th,td{text-align:left;padding:.5rem .7rem .5rem 0;border-bottom:1px solid #d5d9ea}
 input,button{font:inherit;color:inherit;min-height:44px;padding:.3rem .8rem;border:2px solid #1d2342;border-radius:6px;background:#fff}
 button{background:#1d2342;color:#fff;cursor:pointer}svg{max-width:100%;height:auto}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}`
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+mark,.hot{background:#f4bf45;color:#1d2342}mark{padding:.1em .15em;border-radius:3px}`
 // Sans allow-forms, l'événement submit n'arrive jamais : on écoute le clic du bouton, que la touche Entrée déclenche aussi.
 const BRIDGE = `
 const send=(m)=>parent.postMessage(m,'*')
@@ -38,10 +41,26 @@ addEventListener('click',(e)=>{
   else if(form){e.preventDefault();send({href:(form.getAttribute('action')||'')+'?'+new URLSearchParams(new FormData(form))})}
 })`
 
+/** Démonstration : tape `fill` dans le premier champ et surligne `mark`, y compris dans une page construite par un script. */
+const guide = ({ fill, mark }: Guide) => `<script>{
+  const {fill,mark}=${JSON.stringify({ fill, mark }).replace(/</g, '\\u003c')}
+  const field=document.querySelector('input')
+  if(fill&&field){field.value=fill;field.classList.add('hot')}
+  const texts=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,(n)=>mark&&!n.parentElement.closest('script,style,svg')&&n.data.includes(mark)?1:2)
+  const found=texts.nextNode()
+  if(found){
+    const range=document.createRange(),at=found.data.indexOf(mark)
+    range.setStart(found,at)
+    range.setEnd(found,at+mark.length)
+    range.surroundContents(document.createElement('mark'))
+    document.querySelector('mark').scrollIntoView({block:'center'})
+  }
+}</script>`
+
 /** `query` : la page lit ses paramètres ici, car l'adresse d'un srcdoc est toujours about:srcdoc. */
-function pageOf(html: string, url: string) {
+function pageOf(html: string, url: string, guide = '') {
   const query = JSON.stringify(url.match(/\?([^#]*)/)?.[1] ?? '').replace(/</g, '\\u003c')
-  return `<!doctype html><html lang="fr"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>${BASE}</style><script>const query=new URLSearchParams(${query})</script>${html}<script>${BRIDGE}</script>`
+  return `<!doctype html><html lang="fr"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>${BASE}</style><script>const query=new URLSearchParams(${query})</script>${html}<script>${BRIDGE}</script>${guide}`
 }
 
 function toUrl(input: string) {
@@ -57,13 +76,15 @@ const problem = (r: Response, host: string) =>
     : r.error === 'unreachable' ? ['Site injoignable', `${host} ne répond pas.`, 'Le paquet s’est arrêté en route.']
       : ['Connexion refusée', `${host} est là, mais son port ${r.url.startsWith('https') ? 443 : 80} est fermé.`, '']
 
-type Props = { net: Network; device: string; onVisit: (r: Response) => void; onFocus: () => void; pinned: string[]; onPin?: (key: string, title: string) => void }
+type Props = { net: Network; device: string; onVisit: (r: Response) => void; onFocus: () => void; pinned: string[]; onPin?: (key: string, title: string) => void; /** Démonstration : page imposée, à la place de la navigation. */ demo?: { page: Page | null } & Guide }
 
-export function Browser({ net, device, onVisit, onFocus, pinned, onPin }: Props) {
-  const [nav, setNav] = useState({ urls: [HOME], at: 0, load: 0, res: null as Response | null })
-  const [text, setText] = useState('')
+export function Browser({ net, device, onVisit, onFocus, pinned, onPin, demo }: Props) {
+  const [own, setNav] = useState({ urls: [HOME], at: 0, load: 0, res: null as Response | null })
+  const [typed, setText] = useState('')
+  const nav = demo?.page ? { urls: [HOME, demo.page.url], at: 1, load: own.load, res: demo.page.res } : own
   const frame = useRef<HTMLIFrameElement>(null)
   const url = nav.urls[nav.at]!
+  const text = demo?.page ? url : typed
 
   function show(urls: string[], at: number) {
     const next = urls[at]!
@@ -116,7 +137,7 @@ export function Browser({ net, device, onVisit, onFocus, pinned, onPin }: Props)
       ) : title ? (
         <div className="d-error" role="alert"><h2>{title}</h2><p>{what}</p><p>{hint}</p></div>
       ) : (
-        <iframe key={nav.load} ref={frame} title={`Page ${url}`} sandbox="allow-scripts" srcDoc={pageOf(nav.res.plain ? `<pre>${escape(nav.res.html)}</pre>` : nav.res.html, url)} />
+        <iframe key={nav.load} ref={frame} title={`Page ${url}`} sandbox="allow-scripts" srcDoc={pageOf(nav.res.plain ? `<pre>${escape(nav.res.html)}</pre>` : nav.res.html, url, demo && guide(demo))} />
       )}
     </div>
   )

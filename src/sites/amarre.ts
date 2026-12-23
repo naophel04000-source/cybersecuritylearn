@@ -111,6 +111,7 @@ export function login(m: Machine, nom: string, code: string): Login {
     const named = new Map(list.flatMap((a) => { const p = a.match(/^['"]:?(\w+)['"]\s*=>\s*\$(\w+)$/); return p ? [[p[1]!, given[p[2]!] ?? '']] : [] }))
     if (named.size) sql = sql.replace(/:(\w+)/g, (_, key: string) => { params.push(named.get(key) ?? ''); return '?' })
     else params.push(...list.map((a) => given[a.replace(/^\$/, '')] ?? ''))
+    if (/'\?'/.test(sql)) return { agent: null, error: 'SQL : enlève les apostrophes autour de chaque ?, sinon c’est un simple point d’interrogation' }
     if ((sql.match(/\?/g) ?? []).length !== list.length) return { agent: null, error: 'SQL : autant de ? que de valeurs dans execute, ni plus ni moins' }
   }
   const fetch = php.lastIndexOf(`$${name}->fetch(`)

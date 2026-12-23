@@ -13,7 +13,7 @@ async function play(mission, script) {
   const problems = []
   page.on('pageerror', (e) => problems.push(e.message))
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
-  await page.addInitScript((id) => localStorage.length || localStorage.setItem('quai-neuf:v1', JSON.stringify({ mission: id, best: { 'premier-jour': 1, imprimante: 1, 'autre-cote': 1, mails: 1 } })), mission)
+  await page.addInitScript((id) => localStorage.length || localStorage.setItem('quai-neuf:v1', JSON.stringify({ mission: id, best: { 'premier-jour': 1, imprimante: 1, 'autre-cote': 1, mails: 1 }, demos: ['imprimante:0', 'autre-cote:0', 'mails:0', 'intrus:0'] })), mission)
   await page.goto(pathToFileURL('dist/index.html').href)
   const device = (name) => page.locator('.spot', { hasText: name }).click()
   let shots = 0

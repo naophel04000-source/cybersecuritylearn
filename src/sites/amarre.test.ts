@@ -90,6 +90,7 @@ describe('défense', () => {
   })
   it.each<[string, (s: string) => string, string]>([
     ['un seul ?', (s) => FIX(s).replace('code = ?', "code = '$code'"), 'autant de ?'],
+    ['apostrophes gardées autour du ?', (s) => FIX(s).replace('nom = ?', "nom = '?'"), 'enlève les apostrophes'],
     ['execute oublié', (s) => FIX(s).replace(/\$req->execute.*\n/, ''), 'execute'],
     ['point-virgule oublié', (s) => FIX(s).replace('$code]);', '$code])'), ';'],
     ['ordre inversé', (s) => FIX(s).replace('[$nom, $code]', '[$code, $nom]'), 'Timo'],

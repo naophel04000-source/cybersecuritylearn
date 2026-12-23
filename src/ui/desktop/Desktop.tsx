@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { Response } from '../../engine/http'
 import type { Machine, Shell } from '../../engine/machine'
 import type { Network } from '../../engine/network'
-import { Browser } from './Browser'
+import { Browser, type Guide, type Page } from './Browser'
 import './desktop.css'
 import { Editor } from './Editor'
 import { Files } from './Files'
@@ -33,6 +33,8 @@ type Props = {
   onSave: () => void
   onVisit: (r: Response) => void
   onLeave: () => void
+  /** Démonstration : ce que tapent et lisent les mains d'Inès, et la fenêtre où ça se passe. */
+  demo?: Guide & { typing: string; page: Page | null; front: string | null }
 }
 type Win = { id: string; rect: Rect; z: number; min?: boolean; max?: boolean; /** Déplacée par le joueur : l'écran qui change ne la range plus. */ moved?: boolean }
 
@@ -57,9 +59,11 @@ function place(id: string, { w: sw, h: sh }: Size, n = 0): Rect {
   if (id === 'board') return { x: left + GAP * 2, y: GAP, w: right, h: sh - GAP * 2 }
   if (id === 'browser' && n < 0) return { x: GAP, y: GAP, w: left, h: sh - GAP * 2 }
   if (id === 'browser') return { x: 36, y: 32, w: Math.min(w - 72, 980), h: Math.min(sh - 44, 760) }
+  // `start` négatif au redimensionnement : sans valeur absolue, la fenêtre sortirait de l'écran.
+  const step = (Math.abs(n) % 4) * 28
   // Assez large pour une ligne de code de 80 caractères.
-  if (id.startsWith('edit:')) return { x: 36 + (n % 4) * 28, y: 36 + (n % 4) * 28, w: Math.min(w - 160, 860), h: Math.min(sh - 60, 400) }
-  const shift = id === 'files' ? 0 : 36 + (n % 4) * 28
+  if (id.startsWith('edit:')) return { x: 36 + step, y: 36 + step, w: Math.min(w - 160, 860), h: Math.min(sh - 60, 400) }
+  const shift = id === 'files' ? 0 : 36 + step
   return { x: 64 + shift, y: 56 + shift, w: 440, h: 340 }
 }
 
@@ -76,7 +80,7 @@ function Clock() {
   return <time>{now}</time>
 }
 
-export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan, board, beside, pinned = [], onPin, editing, onEditClose, onSave, onVisit, onLeave }: Props) {
+export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan, board, beside, pinned = [], onPin, editing, onEditClose, onSave, onVisit, onLeave, demo }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const [screen, setScreen] = useState<Size>({ w: 0, h: 0 })
   const [wins, setWins] = useState<Win[]>([])
@@ -110,6 +114,9 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
   useEffect(() => {
     if (editing) open(`edit:${editing}`)
   }, [editing])
+  useEffect(() => {
+    if (demo?.front) open(demo.front)
+  }, [demo?.front])
 
   const patch = (id: string, change: Partial<Win>) => setWins((all) => all.map((w) => (w.id === id ? { ...w, ...change } : w)))
   const raise = (id: string) =>
@@ -138,8 +145,8 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
   const single = screen.w < 860
   const top = front(wins)?.id
   const content = (id: string) => {
-    if (id === 'terminal') return <TerminalWindow {...{ machine, shell, entries, mark, busy, pinned, onRun, onPin }} />
-    if (id === 'browser') return <Browser net={net} device={machine.device} onVisit={onVisit} onFocus={() => raise(id)} pinned={pinned} onPin={onPin} />
+    if (id === 'terminal') return <TerminalWindow {...{ machine, shell, entries, mark, busy, pinned, onRun, onPin, demo }} />
+    if (id === 'browser') return <Browser net={net} device={machine.device} onVisit={onVisit} onFocus={() => raise(id)} pinned={pinned} onPin={onPin} demo={demo} />
     if (id === 'files') return <Files machine={machine} onOpen={(path) => open(`edit:${path}`)} />
     if (id === 'board') return board
     if (id === 'plan') return <div className="d-plan" data-focus tabIndex={-1}>{plan}</div>

@@ -4,9 +4,11 @@ import type { Response } from './engine/http'
 import type { Machine } from './engine/machine'
 import { shell } from './engine/shell'
 import { MISSIONS } from './missions'
+import { DEMOS } from './missions/demos'
 import { noise } from './sites/amarre'
 import { load, loadMachines, store, storeMachines } from './save'
-import { H, Scene, SPOTS, TRIP_MS, W, type Trip } from './ui/Scene'
+import { Demo } from './ui/Demo'
+import { Scene, spotStyle, TRIP_MS, type Trip } from './ui/Scene'
 import { Board, type Pins } from './ui/desktop/Board'
 import { Desktop, type Entry } from './ui/desktop/Desktop'
 import { Ticket } from './ui/Ticket'
@@ -40,6 +42,8 @@ export function App() {
   const [looking, setLooking] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [pins, setPins] = useState<Pins>(saved.pins ?? NO_PINS)
+  const [watched, setWatched] = useState<string[]>(saved.demos ?? [])
+  const [watching, setWatching] = useState(false)
   const [zoom, setZoom] = useState(ZOOMS.includes(saved.zoom ?? 1) ? saved.zoom ?? 1 : 1)
   const [logs, setLogs] = useState<Record<string, Entry[]>>({})
   const [picked, setPicked] = useState<string[]>([])
@@ -57,7 +61,12 @@ export function App() {
   const step = mission.steps[progress.step]
   const done = isDone(mission, progress)
 
-  useEffect(() => store({ mission: mission.id, progress, best, zoom, pins }), [mission, progress, best, zoom, pins])
+  /** La démonstration la plus proche de l'étape. Celle du début s'ouvre d'elle-même ; les autres laissent d'abord savourer la réussite. */
+  const demo = done ? undefined : DEMOS[mission.id]?.findLast((d) => d.step <= progress.step)
+  const demoKey = `${mission.id}:${demo?.step}`
+  const showing = !!demo && (watching || (progress.step === 0 && !watched.includes(demoKey)))
+
+  useEffect(() => store({ mission: mission.id, progress, best, zoom, pins, demos: watched }), [mission, progress, best, zoom, pins, watched])
   useEffect(() => {
     document.documentElement.style.fontSize = `${zoom * 100}%`
   }, [zoom])
@@ -169,10 +178,6 @@ export function App() {
     setError(null)
   }
 
-  const spot = (id: string) => {
-    const [x, y] = SPOTS[id]!
-    return { left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%` }
-  }
   const total = Object.values(best).reduce((a, b) => a + b, 0)
 
   /** Une adresse à trouver reste cachée tant que son étape n'est pas réussie. */
@@ -190,7 +195,7 @@ export function App() {
   const plan = (
       <Scene trip={trip} intruder={intruder}>
         {places.map(({ id, name, ip }) => {
-          const style = spot(id)
+          const style = spotStyle(id)
           const label = <><span>{name}</span>{ip && <b>{known(id) ? ip : '?'}</b>}</>
           if (step?.target === id)
             return (
@@ -207,7 +212,8 @@ export function App() {
   )
 
   return (
-    <main data-seat={seat || undefined}>
+    <>
+    <main data-seat={seat || undefined} inert={showing} data-behind={showing || undefined}>
       <header>
         <strong>Quai Neuf</strong>
         <select aria-label="Mission" value={index} onChange={(e) => play(Number(e.target.value))}>
@@ -249,8 +255,10 @@ export function App() {
         </div>
         </section>
       ) : (
-        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={step?.visit ? null : step?.seat && seat !== step.seat ? (seat ? 'Lève-toi, puis va au serveur.' : 'Clique sur le serveur pour t’y asseoir.') : seat ? null : 'Clique sur ton poste pour t’y asseoir.'} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? seat === step.seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} />
+        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={step?.visit ? null : step?.seat && seat !== step.seat ? (seat ? 'Lève-toi, puis va au serveur.' : 'Clique sur le serveur pour t’y asseoir.') : seat ? null : 'Clique sur ton poste pour t’y asseoir.'} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? seat === step.seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} />
       )}
     </main>
+    {showing && <Demo key={demoKey} demo={demo} title={mission.title} onEnd={() => { setWatching(false); if (!watched.includes(demoKey)) setWatched([...watched, demoKey]) }} />}
+    </>
   )
 }

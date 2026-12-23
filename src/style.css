@@ -17,7 +17,7 @@ button { cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 body { background: #2a2547; }
-main { height: 100dvh; position: relative; overflow: hidden; --head: 3.2rem; }
+main, .demo { height: 100dvh; position: relative; overflow: hidden; --head: 3.2rem; }
 .view { position: absolute; inset: 0; }
 .view > .desktop { position: absolute; inset: var(--head) 0 0; height: auto; z-index: 1; }
 
@@ -53,7 +53,7 @@ header button { pointer-events: auto; min-width: 44px; min-height: 36px; border:
 
 .ticket { position: absolute; z-index: 3; right: 12px; bottom: 12px; width: 400px; max-height: calc(100% - var(--head) - 24px); display: flex; flex-direction: column; gap: .5rem; overflow-y: auto; padding: 1rem 1.1rem; border-radius: 8px; background: var(--yellow); color: var(--ink); }
 /* Assis, le ticket devient un bandeau au-dessus de l'ordinateur : il ne cache jamais une fenêtre. */
-main[data-seat] { display: grid; grid-template-rows: var(--head) auto minmax(0, 1fr); }
+:is(main, .demo)[data-seat] { display: grid; grid-template-rows: var(--head) auto minmax(0, 1fr); }
 [data-seat] :is(.view, .ticket) { position: relative; inset: auto; }
 [data-seat] .view { grid-row: 3; }
 [data-seat] .view > .desktop { inset: 0; }
@@ -116,3 +116,17 @@ main[data-seat] { display: grid; grid-template-rows: var(--head) auto minmax(0, 
 .noise meter::-webkit-meter-optimum-value { background: var(--ink); }
 .noise meter::-webkit-meter-suboptimum-value, .noise meter:-moz-meter-sub-optimum::-moz-meter-bar { background: #a52a22; }
 .noise meter::-moz-meter-bar { background: var(--ink); }
+
+/* La démonstration : même poste, mais le bandeau turquoise d'Inès à la place du ticket jaune du joueur. */
+main[data-behind] { position: fixed; inset: 0; visibility: hidden; }
+.demo .ticket { min-height: 10.4rem; background: #bfe9e1; }
+.demo .say { font-size: 1.3rem; line-height: 1.35; }
+.demo .steps { margin-right: 0; }
+.demo .notes p { background: #fff; }
+.demo .actions { flex-shrink: 0; align-self: end; margin: 0; }
+.demo header strong { overflow: hidden; text-overflow: ellipsis; }
+.demo header button { flex-shrink: 0; padding: 0 .9rem; }
+.tag[data-hot] { background: var(--yellow); color: var(--ink); z-index: 1; }
+.tag[data-hot] b { color: var(--ink); }
+.d-body mark { padding: .1em 0; background: var(--yellow); color: var(--ink); }
+.typed::after { content: ''; display: inline-block; width: 1ch; height: 1.1em; vertical-align: text-bottom; background: var(--yellow); }
