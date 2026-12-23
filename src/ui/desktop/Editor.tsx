@@ -2,9 +2,9 @@ import { useState } from 'react'
 import type { Machine, Shell } from '../../engine/machine'
 import { lookup } from './Files'
 
-type Props = { machine: Machine; shell: Shell; path: string; asking: boolean; onDirty: (dirty: boolean) => void; onClose: () => void; onQuit: () => void }
+type Props = { machine: Machine; shell: Shell; path: string; asking: boolean; onSave: () => void; onDirty: (dirty: boolean) => void; onClose: () => void; onQuit: () => void }
 
-export function Editor({ machine, shell, path, asking, onDirty, onClose, onQuit }: Props) {
+export function Editor({ machine, shell, path, asking, onSave, onDirty, onClose, onQuit }: Props) {
   const [saved, setSaved] = useState(() => shell.readFile(machine, path))
   const [refused] = useState(() => {
     const node = lookup(machine.root, path)
@@ -19,6 +19,7 @@ export function Editor({ machine, shell, path, asking, onDirty, onClose, onQuit 
     if (error) return false
     setSaved(text)
     onDirty(false)
+    onSave()
     return true
   }
 

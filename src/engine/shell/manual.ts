@@ -2,7 +2,7 @@ type Page = { group: string; text: string; example: string }
 const page = (group: string, text: string, example: string): Page => ({ group, text, example })
 
 export const MANUAL: Record<string, Page> = {
-  ls: page('Dossiers', 'Liste un dossier. -l montre les détails, -a les fichiers cachés, -h des tailles lisibles.', 'ls -la Documents'),
+  ls: page('Dossiers', 'Liste un dossier. -l montre les détails, -a les fichiers cachés, -h des tailles lisibles, -R les sous-dossiers.', 'ls -la Documents'),
   cd: page('Dossiers', 'Change de dossier. Seul, il ramène chez toi ; « .. » remonte d’un cran.', 'cd Documents'),
   pwd: page('Dossiers', 'Affiche le dossier où tu es.', 'pwd'),
   mkdir: page('Dossiers', 'Crée un dossier. -p crée aussi ceux qui manquent sur le chemin.', 'mkdir -p projets/reseau'),

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { request, type Response } from '../../engine/http'
 import type { Network } from '../../engine/network'
+import { HOST } from '../../sites/amarre'
 import { escape } from '../../sites/escape'
 import { Icon } from './icons'
 
@@ -90,7 +91,7 @@ export function Browser({ net, device, onVisit, onFocus, pinned, onPin }: Props)
 
   const [title, what, hint] = nav.res?.error ? problem(nav.res, url.replace(/^https?:\/\/|[/?#].*$/g, '')) : []
   const page = url.replace(/^https?:\/\/|[?#].*$/g, '')
-  const links = BOOKMARKS.map((b) => (
+  const links = [...(net.server ? [{ name: 'Amarre 3', url: `http://${HOST}/` }] : []), ...BOOKMARKS].map((b) => (
     <button key={b.url} type="button" onClick={() => visit(b.url)}><b>{b.name}</b>{!nav.res && <span>{new URL(b.url).host}</span>}</button>
   ))
 

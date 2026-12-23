@@ -13,8 +13,8 @@ export const LIMIT = 100
 
 const LOGIN = `<style>
   :root { --accent: #8a3b12; background: #f4efe6 }
-  body { max-width: 26rem }
-  label { display: block; margin-bottom: .8rem }
+  body { max-width: 34rem; padding-top: 1rem }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem }
   input { display: block; width: 100% }
 </style>
 <h1>Amarre 3</h1>
@@ -65,6 +65,10 @@ export function install(net: Network) {
   }
 }
 
+/** Remet la page de connexion d'origine, faille comprise. */
+export const restore = (m: Machine) => write(m, 'root', `${ROOT}/connexion.php`, CONNEXION)
+export const isOriginal = (m: Machine) => readText(m, `${ROOT}/connexion.php`) === CONNEXION
+
 export const readText = (m: Machine, path: string) => {
   try {
     return read(m, 'root', path)
@@ -84,7 +88,10 @@ export function login(m: Machine, nom: string, code: string): Login {
   const php = source.replace(/\/\*[^]*?\*\/|(?:\/\/|#).*$/gm, '')
   const given: Record<string, string> = { nom, code }
   const call = php.match(/\$(\w+)\s*=\s*\$db->(query|prepare)\(\s*(?:"([^"]*)"|'([^']*)'|\$(\w+))\s*\)\s*(;?)/)
-  if (!call) return { agent: null, error: 'PHP : aucune requête lisible dans connexion.php' }
+  if (!call) {
+    const typo = php.match(/\$db->(\w+)/)?.[1]
+    return { agent: null, error: typo && !['query', 'prepare'].includes(typo) ? `PHP : la fonction ${typo} n’existe pas` : 'PHP : aucune requête lisible dans connexion.php' }
+  }
   const [, name, how, double, single, variable, end] = call
   if (!end) return { agent: null, error: 'PHP : il manque un « ; » après la requête' }
   const stored = variable && php.match(new RegExp(`\\$${variable}\\s*=\\s*(?:"([^"]*)"|'([^']*)')\\s*;`))
@@ -93,9 +100,12 @@ export function login(m: Machine, nom: string, code: string): Login {
   // Entre guillemets doubles, PHP colle les variables dans le texte. C'est toute la faille.
   let sql = live !== undefined ? live.replace(/\{?\$(nom|code)\b\}?/g, (_, key: string) => given[key]!) : single ?? (stored ? stored[2] : '') ?? ''
   const params: string[] = []
+  let ready = call.index!
   if (how === 'prepare') {
     const run = php.match(new RegExp(`\\$${name}->execute\\(\\s*\\[([^\\]]*)\\]\\s*\\)\\s*(;?)`))
-    if (!run) return { agent: null, error: `PHP : il manque $${name}->execute([$nom, $code]);` }
+    if (!run) return { agent: null, error: php.includes(`$${name}->execute`) ? 'PHP : execute attend ses valeurs entre crochets, comme [$nom, $code]' : `PHP : il manque $${name}->execute([$nom, $code]);` }
+    if (run.index! < ready) return { agent: null, error: 'PHP : execute doit venir après prepare' }
+    ready = run.index!
     if (!run[2]) return { agent: null, error: 'PHP : il manque un « ; » après execute' }
     const list = run[1]!.split(',').map((a) => a.trim()).filter(Boolean)
     const named = new Map(list.flatMap((a) => { const p = a.match(/^['"]:?(\w+)['"]\s*=>\s*\$(\w+)$/); return p ? [[p[1]!, given[p[2]!] ?? '']] : [] }))
@@ -103,7 +113,9 @@ export function login(m: Machine, nom: string, code: string): Login {
     else params.push(...list.map((a) => given[a.replace(/^\$/, '')] ?? ''))
     if ((sql.match(/\?/g) ?? []).length !== list.length) return { agent: null, error: 'SQL : autant de ? que de valeurs dans execute, ni plus ni moins' }
   }
-  if (!new RegExp(`\\$${name}->fetch\\(`).test(php)) return { agent: null, error: `PHP : $${name}->fetch() a disparu` }
+  const fetch = php.lastIndexOf(`$${name}->fetch(`)
+  if (fetch < 0) return { agent: null, error: `PHP : $${name}->fetch() a disparu` }
+  if (fetch < ready) return { agent: null, error: 'PHP : fetch lit la réponse trop tôt, avant execute' }
   try {
     const found = select(sql, 'agents', accounts(m), params)
     return { agent: found.length ? String(found[0]) : null, sql }
@@ -134,7 +146,8 @@ export function log(m: Machine, ip: string, target: string, status: number, size
 /** La journée continue : l'entrée du joueur n'est plus la dernière ligne. */
 function traffic(m: Machine, ip: string) {
   const lan = ip.replace(/\d+$/, '')
-  const pages: [string, number][] = [['/', 200], ['/connexion.php?nom=timo&code=****', 302], ['/portes.php?ouvrir=A', 200], ['/', 200], ['/favicon.ico', 404], ['/portes.php', 200]]
+  const timo = accounts(m).find((a) => a.nom === 'timo')
+  const pages: [string, number][] = [['/', 200], [`/connexion.php?nom=timo&code=${timo?.code}`, 302], ['/portes.php?ouvrir=A', 200], ['/', 200], ['/favicon.ico', 404], ['/portes.php', 200]]
   for (let i = 0; i < 18; i++) log(m, `${lan}${150 + (i % 5) * 9}`, pages[i % pages.length]![0], pages[i % pages.length]![1], 400 + i * 37, 'Mozilla/5.0 Firefox/128.0', 20 + i * 11)
 }
 
@@ -162,7 +175,7 @@ function answer(m: Machine, ip: string, path: string, query: URLSearchParams): P
   if (path === '/portes.php') {
     if (query.get('session') !== key) return page(401, 'Refusé', '<p>Connecte-toi d’abord.</p>')
     const door = query.get('ouvrir')
-    if (door === 'B') return { ...page(200, 'La porte B se lève', '<p>Tu es dans la place.</p>'), flag: 'open' }
+    if (door === 'B') return { ...page(200, 'La porte B se lève', '<p>Personne ne t’a demandé qui tu es.</p>'), flag: 'open' }
     return doors(null, key, door)
   }
   if (path.endsWith('.php')) return page(500, 'Erreur', '<p>PHP : ce fichier ne tourne pas ici.</p>')

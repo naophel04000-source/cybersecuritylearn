@@ -46,6 +46,15 @@ describe.each(MISSIONS)('mission $title', (m) => {
     for (const s of m.steps) for (const t of [s.say, s.goal, ...s.hints]) expect(t.split(/\s+/).length, t).toBeLessThanOrEqual(20)
     expect(m.recap.length).toBeLessThanOrEqual(3)
   })
+  it('ne conseille que des commandes qui marchent', () => {
+    m.steps.forEach((s, i) => {
+      const w = m.build(7, i)
+      for (const [, cmd] of [s.say, s.goal, ...s.hints].join(' ').matchAll(/`((?:ls|cat|rm|grep|ip|whois|curl|nmap) [^`<]+)`/g)) {
+        const out = shell.execute(shell.create(w.net, s.seat ?? 'poste'), w.net, cmd!)
+        expect(out.lines.filter((l) => l.tone === 'error'), cmd).toEqual([])
+      }
+    })
+  })
   it('définit chaque terme cliquable', () => {
     for (const s of m.steps) for (const [, term] of (s.say + s.goal).matchAll(/\[([^\]]+)\]/g)) expect(GLOSSARY[term!], term).toBeTruthy()
   })

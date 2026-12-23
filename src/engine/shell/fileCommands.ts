@@ -18,7 +18,7 @@ function readable(size: number) {
 }
 
 const ls: Run = (ctx) => {
-  const { on, rest } = options(ctx, 'lahd1')
+  const { on, rest } = options(ctx, 'lahd1R')
   const { machine, user } = ctx
   const show = (items: { name: string; node: FileNode }[]) => {
     const names = items.map(({ name }) => (ctx.screen && /[\s'"\\$*?;|&<>()]/.test(name) ? `'${name}'` : name))
@@ -41,13 +41,18 @@ const ls: Run = (ctx) => {
     else files.push({ name: p, node })
   }, refused)
   if (files.length) show(files)
-  each(ctx, folders, (p) => {
+  let first = !files.length
+  const closed = (p: string) => `ls: impossible d’ouvrir le dossier « ${p} »`
+  const enter = (p: string) => {
     const names = list(machine, user, p).filter((n) => on.has('a') || !n.startsWith('.'))
     const items = [...(on.has('a') ? ['.', '..'] : []), ...names].map((name) => ({ name, node: get(machine, user, join(p, name)) }))
-    if (rest.length > 1) print(ctx, [...(p === folders[0] && !files.length ? [] : ['']), `${p}:`])
+    if (rest.length > 1 || on.has('R')) print(ctx, [...(first ? [] : ['']), `${p}:`])
+    first = false
     if (on.has('l')) print(ctx, [`total ${items.reduce((n, { node }) => n + Math.ceil(sizeOf(node) / 4096) * 4, 0)}`])
     show(items)
-  }, (p) => `ls: impossible d’ouvrir le dossier « ${p} »`)
+    if (on.has('R')) each(ctx, items.filter(({ name, node }) => node.type === 'dir' && name !== '.' && name !== '..').map(({ name }) => join(p, name)), enter, closed)
+  }
+  each(ctx, folders, enter, closed)
 }
 
 const cd: Run = (ctx) => {

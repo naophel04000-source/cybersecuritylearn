@@ -73,6 +73,7 @@ export function App() {
     if (step?.mark === 'neighbours' && (a.kind === 'choice' || a.kind === 'select') && a.kind === step.expects && !logs.poste?.some((l) => l.mark === 'neighbours'))
       return setError('Affiche d’abord ta table ARP dans le terminal.')
     const result = submit(mission, progress, world, a)
+    keep()
     setError(result.error)
     setProgress(result.progress)
     if (result.progress.step === progress.step) return
@@ -113,7 +114,8 @@ export function App() {
     if (out.exit) return leave()
     if (out.edit) setEditing(out.edit)
     if (out.clear) return setLogs((all) => ({ ...all, [machine.device]: out.lines }))
-    const { ping, port, web } = out
+    const { ping, port, web, scan } = out
+    if (scan && step?.noisy) setError(world.net.devices.find((d) => d.id === 'serveur')!.nics[0]!.ip === scan ? null : 'Hors [périmètre] : cette machine n’est pas dans le contrat.')
     if (!ping) {
       add(prompt, ...out.lines)
       if (port) answer({ kind: 'port', ...port })
@@ -223,7 +225,7 @@ export function App() {
             entries={logs[machine.device] ?? []} mark={progress.hints >= 2 ? step?.mark : undefined}
             beside={step?.expects === 'web'} board={file && <Board file={file} pins={pins} locked={done} onChange={(next) => { setPins(next); setError(null) }} />} pinned={pins.cards.map((c) => c.key)}
             onPin={file && !done ? (key, title) => setPins((p) => (p.cards.some((c) => c.key === key) ? p : { ...p, cards: [...p.cards, { key, title }] })) : undefined}
-            editing={editing} onEditClose={() => { setEditing(null); keep() }} onRun={onRun} onVisit={onVisit} onLeave={leave}
+            editing={editing} onSave={keep} onEditClose={() => { setEditing(null); keep() }} onRun={onRun} onVisit={onVisit} onLeave={leave}
           />
         )}
       </div>

@@ -3,7 +3,7 @@ import type { Mission } from '../engine/mission'
 import type { Dir } from '../engine/shell/files'
 import { get, messageOf, remove, write } from '../engine/shell/files'
 import { shell } from '../engine/shell'
-import { accounts, HOST, isEntry, login, ROOT } from '../sites/amarre'
+import { accounts, HOST, isEntry, isOriginal, login, readText, restore, ROOT } from '../sites/amarre'
 import { ipOf, office } from './office'
 
 const PAYLOAD = "' OR 1=1 -- "
@@ -30,8 +30,13 @@ function leak(m: Machine): string | null {
 }
 
 function closed(m: Machine): string | null {
+  // Sans ce filet, un fichier supprimé ou vidé obligerait à tout recommencer.
+  if (!readText(m, `${ROOT}/connexion.php`)?.trim()) {
+    restore(m)
+    return 'Le fichier avait disparu. Inès remet l’original : rouvre-le et corrige-le.'
+  }
   for (const [nom, code] of [[PAYLOAD, 'x'], ['x', PAYLOAD], ["timo' -- ", 'x']] as const)
-    if (login(m, nom, code).agent !== null) return `L’attaque passe encore : \`${(nom === 'x' ? code : nom).trim()}\` entre sans code. As-tu enregistré ?`
+    if (login(m, nom, code).agent !== null) return `L’attaque passe encore : \`${(nom === 'x' ? code : nom).trim()}\` entre sans code. ${isOriginal(m) ? 'Le fichier enregistré n’a pas changé.' : 'Il reste une variable collée dans la requête.'}`
   const timo = accounts(m).find((a) => a.nom === 'timo')
   const real = login(m, 'timo', timo?.code ?? '')
   if (real.error) return `L’attaque échoue, mais la page est cassée. ${real.error}.`
@@ -88,13 +93,14 @@ export const porteB: Mission = {
         if (a.kind !== 'output') return null
         const hits = a.lines.filter((l) => l.includes('"GET /'))
         if (!hits.some((l) => isEntry(l, ipOf(w, 'poste')))) return `Ton entrée n’est pas là. Cherche ton adresse, ${ipOf(w, 'poste')}, et le code d’une entrée réussie.`
-        return hits.length > 5 ? `Elle y est, mais noyée dans ${hits.length} lignes. Filtre avec \`grep\`.` : null
+        // Entrer dix fois laisse dix lignes : elles ne comptent pas contre le joueur.
+        return hits.filter((l) => !isEntry(l, ipOf(w, 'poste'))).length > 4 ? `Elle y est, mais noyée dans ${hits.length} lignes. Filtre avec \`grep\`.` : null
       },
       solution: (w) => ({ kind: 'output', lines: [`${ipOf(w, 'poste')} - - [x] "GET /connexion.php?nom=%27 HTTP/1.1" 302 1`] }),
     },
     {
-      say: 'Ce que tape un visiteur devient un morceau de la requête : c’est une [injection SQL].',
-      goal: 'Corrige `/var/www/amarre/connexion.php`, puis rejoue l’attaque.',
+      say: 'Une faille reste : ce que tape un visiteur devient un morceau de la requête. C’est une [injection SQL].',
+      goal: 'Corrige `/var/www/amarre/connexion.php` avec `nano`, puis rejoue l’attaque.',
       expects: 'disk',
       seat: 'serveur',
       hints: [
@@ -106,7 +112,7 @@ export const porteB: Mission = {
       solution: (w) => ({ kind: 'disk', server: repaired(shell.create(w.net, 'serveur')) }),
     },
     {
-      say: 'Un second chemin menait aux codes : une sauvegarde oubliée, que tout le monde peut télécharger.',
+      say: 'Autre faille : une sauvegarde oubliée donne tous les codes à qui la télécharge.',
       goal: 'Trouve-la dans `/var/www/amarre`, supprime-la, puis rejoue l’attaque.',
       expects: 'disk',
       seat: 'serveur',
@@ -128,5 +134,5 @@ export const porteB: Mission = {
     { term: 'Parade', text: 'requête préparée : le texte voyage à part' },
     { term: 'Règle', text: 'jamais sans accord écrit' },
   ],
-  practice: 'sudo grep "Failed password" /var/log/auth.log',
+  practice: `sudo apt install sqlite3 && sqlite3 :memory: "SELECT 'x' = '' OR 1=1"`,
 }

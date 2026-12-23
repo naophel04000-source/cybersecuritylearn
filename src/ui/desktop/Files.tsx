@@ -28,7 +28,8 @@ export function Files({ machine, onOpen }: { machine: Machine; onOpen: (path: st
         <ul>
           {list.map(([name, item]) => (
             <li key={name}>
-              <button type="button" data-kind={item.type} onClick={() => (item.type === 'dir' ? setPath : onOpen)(`${path === '/' ? '' : path}/${name}`)}>
+              {/* Un double-clic compte pour un : le second tomberait sur le dossier suivant. */}
+              <button type="button" data-kind={item.type} onClick={(e) => e.detail < 2 && (item.type === 'dir' ? setPath : onOpen)(`${path === '/' ? '' : path}/${name}`)}>
                 <Icon name={item.type === 'dir' ? 'files' : 'edit'} /><span>{name}</span><small>{item.owner}</small>
               </button>
             </li>

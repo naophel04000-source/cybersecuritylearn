@@ -80,7 +80,9 @@ describe('défense', () => {
   })
   it('corriger le fichier change vraiment le site', () => {
     const g = begin()
-    expect(check(g, 2).error).toContain('passe encore')
+    expect(check(g, 2).error).toContain('n’a pas changé')
+    g.edit(() => '')
+    expect(check(g, 2).error).toContain('remet l’original')
     g.edit(FIX)
     expect(g.enter("' OR 1=1 -- ").status).toBe(401)
     expect(g.enter('timo', accounts(g.server).find((a) => a.nom === 'timo')!.code).status).toBe(302)
@@ -91,8 +93,13 @@ describe('défense', () => {
     ['execute oublié', (s) => FIX(s).replace(/\$req->execute.*\n/, ''), 'execute'],
     ['point-virgule oublié', (s) => FIX(s).replace('$code]);', '$code])'), ';'],
     ['ordre inversé', (s) => FIX(s).replace('[$nom, $code]', '[$code, $nom]'), 'Timo'],
+    ['fetch avant execute', (s) => FIX(s).replace(/(\$req->execute.*\n)([^]*fetch\(\);\n)/, '$2$1'), 'trop tôt'],
+    ['crochets oubliés', (s) => FIX(s).replace('[$nom, $code]', '$nom, $code'), 'crochets'],
+    ['faute de frappe', (s) => FIX(s).replace('prepare', 'prepar'), 'prepar n’existe pas'],
+    ['un seul champ', (s) => FIX(s).replace('nom = ?', "nom = '$nom'").replace('[$nom, $code]', '[$code]'), 'collée'],
     ['corrigé en commentaire', (s) => `${s}\n// ${FIX(s)}`, 'passe encore'],
-    ['page vidée', () => '', 'cassée'],
+    ['page cassée', () => '<?php', 'cassée'],
+    ['page vidée', () => '', 'remet l’original'],
   ])('refuse une fausse correction : %s', (_, change, message) => {
     const g = begin()
     g.edit(change)

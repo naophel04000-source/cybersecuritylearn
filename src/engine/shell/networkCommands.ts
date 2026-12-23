@@ -193,6 +193,7 @@ const nmap: Run = (ctx) => {
   const target = reach(ctx, ip)
   const trip = route(ctx.net, ctx.machine.device, target)
   remember(ctx, target)
+  ctx.result.scan = target
   if (!trip.ok) return print(ctx, ['Starting Nmap 7.94', 'Note: Host seems down.', 'Nmap done: 1 IP address (0 hosts up) scanned'])
   const wanted = values.get('p')
   if (wanted && !/^(-|\d+(-\d+)?(,\d+(-\d+)?)*)$/.test(wanted)) usage('-p attend des ports, comme -p 22,80')

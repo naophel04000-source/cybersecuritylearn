@@ -23,6 +23,8 @@ export type ShellOutput = Output & {
   /** Fichier à ouvrir dans l'éditeur (nano). */
   edit?: string
   exit?: boolean
+  /** Machine scannée par nmap. */
+  scan?: string
   /** Page obtenue par curl. */
   web?: Response
 }
