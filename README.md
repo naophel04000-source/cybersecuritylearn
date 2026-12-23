@@ -2,6 +2,12 @@
 
 Jeu pour apprendre le réseau et la cybersécurité en agissant : un personnage qui marche dans l'entreprise, de vrais postes de travail (terminal, navigateur, fichiers) et des tickets très courts.
 
+## Jouer
+
+https://naophel04000-source.github.io/cybersecuritylearn/
+
+La partie est gardée dans le navigateur. Aucun compte, aucune donnée envoyée.
+
 ## Lancer
 
 ```bash
