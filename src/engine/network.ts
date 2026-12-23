@@ -1,3 +1,5 @@
+import type { Machine } from './machine'
+
 export type Nic = { dev: string; ip: string; prefix: number; mac: string; lan: string }
 export type Neighbour = { ip: string; mac: string }
 export type Device = {
@@ -11,7 +13,7 @@ export type Device = {
   ports?: number[]
 }
 /** `lans` associe chaque réseau local au switch qui le relie (null : câble direct). */
-export type Network = { devices: Device[]; lans: Record<string, string | null>; /** Noms de domaine connus. */ dns?: Record<string, string>; /** Domaines déposés : âge en jours et titulaire. */ whois?: Record<string, { age: number; owner: string }> }
+export type Network = { devices: Device[]; lans: Record<string, string | null>; /** Noms de domaine connus. */ dns?: Record<string, string>; /** Domaines déposés : âge en jours et titulaire. */ whois?: Record<string, { age: number; owner: string }>; /** Disque du serveur, quand un site du jeu y tourne vraiment. */ server?: Machine }
 
 export const toInt = (ip: string) => ip.split('.').reduce((n, part) => n * 256 + Number(part), 0)
 const toIp = (n: number) => [24, 16, 8, 0].map((shift) => (n >>> shift) & 255).join('.')

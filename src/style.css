@@ -107,3 +107,11 @@ main[data-seat] { display: grid; grid-template-rows: var(--head) auto minmax(0, 
   [data-seat] .ticket { flex-direction: column; gap: .5rem; }
   [data-seat] .ticket > .reply { padding-right: 0; }
 }
+
+/* Jauge de bruit : elle vire au rouge avant le seuil. */
+.noise { display: flex; align-items: center; gap: .7rem; font-weight: 700; white-space: nowrap; }
+.noise meter { flex: 1; max-width: 220px; height: 14px; appearance: none; border: 2px solid var(--ink); border-radius: 4px; background: #fff; overflow: hidden; }
+.noise meter::-webkit-meter-bar { border: 0; border-radius: 0; height: 100%; background: #fff; }
+.noise meter::-webkit-meter-optimum-value { background: var(--ink); }
+.noise meter::-webkit-meter-suboptimum-value, .noise meter:-moz-meter-sub-optimum::-moz-meter-bar { background: #a52a22; }
+.noise meter::-moz-meter-bar { background: var(--ink); }

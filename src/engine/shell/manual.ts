@@ -31,6 +31,7 @@ export const MANUAL: Record<string, Page> = {
   dig: page('Réseau', 'Interroge le DNS en détail. +short ne garde que l’adresse.', 'dig +short wiki.example'),
   host: page('Réseau', 'Traduit un nom en adresse IP, en une ligne.', 'host wiki.example'),
   whois: page('Réseau', 'Dit qui a déposé un nom de domaine, et quand.', 'whois wiki.example'),
+  nmap: page('Réseau', 'Liste les ports ouverts d’une machine. -sV cherche les versions, mais fait du bruit.', 'nmap intranet.quai9.lan'),
   curl: page('Réseau', 'Télécharge une page et montre son code. -I ne montre que les en-têtes, -o enregistre.', 'curl http://intranet.quai9.lan'),
   whoami: page('Système', 'Affiche ton nom d’utilisateur.', 'whoami'),
   id: page('Système', 'Affiche ton numéro d’utilisateur et tes groupes.', 'id'),

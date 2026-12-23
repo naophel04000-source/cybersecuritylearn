@@ -24,6 +24,8 @@ type Props = {
   plan: ReactNode
   /** Tableau d'enquête : présent, il prend la place du plan à l'ouverture. */
   board?: ReactNode
+  /** Ouvre le navigateur et le terminal côte à côte. */
+  beside?: boolean
   pinned?: string[]
   onPin?: (key: string, title: string) => void
   editing: string | null
@@ -47,11 +49,15 @@ function place(id: string, { w: sw, h: sh }: Size, n = 0): Rect {
   const w = Math.max(sw, 860)
   const right = Math.max(412, Math.round(w * 0.46))
   const left = w - right - GAP * 3
+  // `n` négatif : le navigateur prend la moitié gauche, le terminal la droite.
+  if (id === 'terminal' && n < -1) return { x: left + GAP * 2, y: GAP, w: right, h: sh - GAP * 2 }
   if (id === 'terminal') return { x: GAP, y: GAP, w: left, h: sh - GAP * 2 }
   if (id === 'plan') return { x: left + GAP * 2, y: GAP, w: right, h: Math.min(sh - GAP * 2, right * 0.5 + 48) }
   if (id === 'board') return { x: left + GAP * 2, y: GAP, w: right, h: sh - GAP * 2 }
   if (id === 'browser' && n < 0) return { x: GAP, y: GAP, w: left, h: sh - GAP * 2 }
   if (id === 'browser') return { x: 36, y: 32, w: Math.min(w - 72, 980), h: Math.min(sh - 44, 760) }
+  // Assez large pour une ligne de code de 80 caractères.
+  if (id.startsWith('edit:')) return { x: 36 + (n % 4) * 28, y: 36 + (n % 4) * 28, w: Math.min(w - 160, 860), h: Math.min(sh - 60, 400) }
   const shift = id === 'files' ? 0 : 36 + (n % 4) * 28
   return { x: 64 + shift, y: 56 + shift, w: 440, h: 340 }
 }
@@ -69,16 +75,16 @@ function Clock() {
   return <time>{now}</time>
 }
 
-export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan, board, pinned = [], onPin, editing, onEditClose, onVisit, onLeave }: Props) {
+export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan, board, beside, pinned = [], onPin, editing, onEditClose, onVisit, onLeave }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const [screen, setScreen] = useState<Size>({ w: 0, h: 0 })
   const [wins, setWins] = useState<Win[]>([])
   const [asking, setAsking] = useState<string | null>(null)
   /** Avec un tableau, le navigateur s'ouvre à côté plutôt que par-dessus. */
-  const start = board ? -1 : 0
+  const [start] = useState(board ? -1 : beside ? -2 : 0)
   const dirty = useRef(new Set<string>())
   /** Fenêtre qui doit recevoir le clavier au prochain rendu. */
-  const wanted = useRef<string | null>(board ? 'browser' : 'terminal')
+  const wanted = useRef<string | null>(start ? 'browser' : 'terminal')
 
   useLayoutEffect(() => {
     const el = stage.current!
@@ -89,7 +95,7 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
     }
     const size = { w: el.clientWidth, h: el.clientHeight }
     setScreen(size)
-    setWins((board ? ['board', 'browser'] : ['plan', 'terminal']).map((id, z) => ({ id, rect: place(id, size, start), z: z + 1 })))
+    setWins((board ? ['board', 'browser'] : beside ? ['terminal', 'browser'] : ['plan', 'terminal']).map((id, z) => ({ id, rect: place(id, size, start), z: z + 1 })))
     const watch = new ResizeObserver(measure)
     watch.observe(el)
     return () => watch.disconnect()
@@ -109,7 +115,7 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
     setWins((all) => (front(all)?.id === id ? all : all.map((w) => (w.id === id ? { ...w, min: false, z: Math.max(...all.map((o) => o.z)) + 1 } : w))))
   function open(id: string) {
     wanted.current = id
-    setWins((all) => (all.some((w) => w.id === id) ? all : [...all, { id, rect: place(id, screen, id === 'browser' ? start : all.length), z: 0 }]))
+    setWins((all) => (all.some((w) => w.id === id) ? all : [...all, { id, rect: place(id, screen, id === 'browser' || id === 'terminal' ? start : all.length), z: 0 }]))
     raise(id)
   }
   /** Le clavier passe à la fenêtre suivante au lieu de se perdre. */

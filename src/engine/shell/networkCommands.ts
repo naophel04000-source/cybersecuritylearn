@@ -1,3 +1,4 @@
+import { HOST, log } from '../../sites/amarre'
 import { request } from '../http'
 import { deviceById, isIp, route, type Network } from '../network'
 import { run } from '../terminal'
@@ -144,20 +145,23 @@ const curl: Run = (ctx) => {
   const found = address(ctx, name) ?? fail(`(6) Could not resolve host: ${name}`)
   const ip = reach(ctx, found)
   // Le nom trouvé dans /etc/hosts passe avant le DNS : request() reçoit donc la réponse déjà choisie.
-  const page = request({ ...ctx.net, dns: { ...ctx.net.dns, [name.toLowerCase()]: ip } }, ctx.machine.device, `${scheme}://${name === found ? ip : name}${path}`)
+  const page = request({ ...ctx.net, dns: { ...ctx.net.dns, [name.toLowerCase()]: ip } }, ctx.machine.device, `${scheme}://${name === found ? ip : name}${path}`, 'curl/8.5.0')
+  ctx.result.web = page
   remember(ctx, ip)
   const usual = secure ? 443 : 80
   const cannot = (why: string) => fail(`(7) Failed to connect to ${name} port ${port ?? usual}: ${why}`)
   if (page.error === 'unreachable') cannot('No route to host')
   // Le web du jeu n'écoute que sur 80 et 443.
   if (page.error || (port && Number(port) !== usual)) cannot('Connection refused')
-  const body = toLines(page.html)
+  // Sans -L, curl s'arrête à la redirection, comme en vrai.
+  const body = page.to && !on.has('L') ? [] : toLines(page.html)
   const lines = on.has('I')
     ? [
-        `HTTP/1.1 ${page.status} ${page.status === 200 ? 'OK' : 'Not Found'}`,
+        `HTTP/1.1 ${page.status} ${{ 200: 'OK', 302: 'Found', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 500: 'Internal Server Error' }[page.status] ?? ''}`,
         'Server: nginx/1.24.0 (Ubuntu)',
         `Date: ${new Date().toUTCString()}`,
-        'Content-Type: text/html; charset=utf-8',
+        `Content-Type: text/${page.plain ? 'plain' : 'html'}; charset=utf-8`,
+        ...(page.to ? [`Location: ${page.to}`] : []),
         `Content-Length: ${new TextEncoder().encode(page.html).length}`,
         'Connection: keep-alive',
         '',
@@ -179,4 +183,32 @@ const whois: Run = (ctx) => {
   ])
 }
 
-export const NETWORK_COMMANDS: Record<string, Run> = { ip: (ctx) => engine(ctx, ctx.args), ping, nc, traceroute, ss, nslookup, host, dig, whois, curl }
+const SERVICES: Record<number, [string, string]> = { 22: ['ssh', 'OpenSSH 9.6p1'], 80: ['http', 'nginx 1.24.0'], 443: ['https', 'nginx 1.24.0'], 143: ['imap', 'Dovecot'], 993: ['imaps', 'Dovecot'], 25: ['smtp', 'Postfix'] }
+
+const nmap: Run = (ctx) => {
+  const { on, values, rest } = options(ctx, 'sVSTPnFA', 'p')
+  const host = rest[0] ?? usage('il manque une machine')
+  if (rest.length > 1 || /[/*]/.test(host)) usage('ici, une seule machine à la fois')
+  const ip = address(ctx, host) ?? fail(`${host}: ${UNKNOWN}`)
+  const target = reach(ctx, ip)
+  const trip = route(ctx.net, ctx.machine.device, target)
+  remember(ctx, target)
+  if (!trip.ok) return print(ctx, ['Starting Nmap 7.94', 'Note: Host seems down.', 'Nmap done: 1 IP address (0 hosts up) scanned'])
+  const wanted = values.get('p')
+  if (wanted && !/^(-|\d+(-\d+)?(,\d+(-\d+)?)*)$/.test(wanted)) usage('-p attend des ports, comme -p 22,80')
+  const inside = (port: number) => !wanted || wanted === '-' || wanted.split(',').some((r) => { const [a = 0, b = a] = r.split('-').map(Number); return port >= a && port <= b })
+  const open = (deviceById(ctx.net, trip.path.at(-1)!).ports ?? []).filter(inside)
+  const versions = on.has('V') || on.has('A')
+  print(ctx, [
+    'Starting Nmap 7.94',
+    `Nmap scan report for ${host} (${ip})`,
+    'Host is up (0.00052s latency).',
+    ...(open.length ? [`PORT     STATE SERVICE${versions ? ' VERSION' : ''}`, ...open.map((p) => `${`${p}/tcp`.padEnd(8)} open  ${(SERVICES[p]?.[0] ?? 'unknown').padEnd(versions ? 7 : 0)}${versions ? ` ${SERVICES[p]?.[1] ?? ''}` : ''}`)] : ['All scanned ports are closed']),
+    '', 'Nmap done: 1 IP address (1 host up) scanned',
+  ])
+  // Chercher les versions interroge le site avec des pages qui n'existent pas : ça se voit dans ses logs.
+  if (versions && ctx.net.server && ctx.net.dns?.[HOST] === target)
+    for (const path of ['/nmaplowercheck17', '/HNAP1', '/evox/about']) log(ctx.net.server, deviceById(ctx.net, ctx.machine.device).nics[0]!.ip, path, 404, 162, 'Mozilla/5.0 (compatible; Nmap Scripting Engine)')
+}
+
+export const NETWORK_COMMANDS: Record<string, Run> = { ip: (ctx) => engine(ctx, ctx.args), ping, nc, traceroute, ss, nslookup, host, dig, whois, nmap, curl }

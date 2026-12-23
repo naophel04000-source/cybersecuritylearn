@@ -4,6 +4,7 @@ import type { Response } from './engine/http'
 import type { Machine } from './engine/machine'
 import { shell } from './engine/shell'
 import { MISSIONS } from './missions'
+import { noise } from './sites/amarre'
 import { load, loadMachines, store, storeMachines } from './save'
 import { H, Scene, SPOTS, TRIP_MS, W, type Trip } from './ui/Scene'
 import { Board, type Pins } from './ui/desktop/Board'
@@ -48,7 +49,11 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const timers = useRef<number[]>([])
 
-  const world = useMemo(() => mission.build(progress.seed, progress.step), [mission, progress.seed, progress.step])
+  const world = useMemo(() => {
+    const w = mission.build(progress.seed, progress.step)
+    if (mission.server) w.net.server = machines.current!.serveur ??= shell.create(w.net, 'serveur')
+    return w
+  }, [mission, progress.seed, progress.step])
   const step = mission.steps[progress.step]
   const done = isDone(mission, progress)
 
@@ -87,6 +92,9 @@ export function App() {
       return answer(step?.single && step.choices?.includes(id) ? { kind: 'select', devices: [id] } : { kind: 'look', device: id })
     }
     setLooking(null)
+    const off = step?.off?.[id]
+    setError(off ?? null)
+    if (off) return
     setSeat(id)
   }
 
@@ -105,10 +113,13 @@ export function App() {
     if (out.exit) return leave()
     if (out.edit) setEditing(out.edit)
     if (out.clear) return setLogs((all) => ({ ...all, [machine.device]: out.lines }))
-    const { ping, port } = out
+    const { ping, port, web } = out
     if (!ping) {
       add(prompt, ...out.lines)
       if (port) answer({ kind: 'port', ...port })
+      if (web?.flag) answer({ kind: 'web', flag: web.flag })
+      const shown = out.lines.map((l) => l.text)
+      if (shown.some((l) => l.includes('"GET /')) && machine.device === step?.seat) answer({ kind: 'output', lines: shown })
       return
     }
     setBusy(true)
@@ -124,10 +135,12 @@ export function App() {
     else timers.current = rest.map((l, i) => window.setTimeout(() => { add(l); if (i === rest.length - 1) end() }, (TRIP_MS / rest.length) * (i + 1)))
   }
 
-  function onVisit({ ip, route }: Response) {
+  function onVisit({ ip, route, flag }: Response) {
     const { contacted } = machines.current![seat!]!
     if (ip && !contacted.includes(ip)) contacted.push(ip)
     if (route && !busy) setTrip({ id: Date.now(), path: route.path, ok: route.ok })
+    if (world.net.server) keep()
+    if (flag) answer({ kind: 'web', flag })
   }
 
   function pick(id: string) {
@@ -203,12 +216,12 @@ export function App() {
       </header>
 
       <div className="view">
-        <World devices={places} intruder={intruder} paused={!!seat} goto={done ? undefined : step?.visit ?? 'poste'} onUse={use} />
+        <World devices={places} intruder={intruder} paused={!!seat} goto={done ? undefined : step?.visit ?? step?.seat ?? 'poste'} onUse={use} />
         {machine && (
           <Desktop
             key={`${progress.seed}${machine.device}`} machine={machine} shell={shell} net={world.net} plan={plan} busy={busy}
             entries={logs[machine.device] ?? []} mark={progress.hints >= 2 ? step?.mark : undefined}
-            board={file && <Board file={file} pins={pins} locked={done} onChange={(next) => { setPins(next); setError(null) }} />} pinned={pins.cards.map((c) => c.key)}
+            beside={step?.expects === 'web'} board={file && <Board file={file} pins={pins} locked={done} onChange={(next) => { setPins(next); setError(null) }} />} pinned={pins.cards.map((c) => c.key)}
             onPin={file && !done ? (key, title) => setPins((p) => (p.cards.some((c) => c.key === key) ? p : { ...p, cards: [...p.cards, { key, title }] })) : undefined}
             editing={editing} onEditClose={() => { setEditing(null); keep() }} onRun={onRun} onVisit={onVisit} onLeave={leave}
           />
@@ -230,11 +243,11 @@ export function App() {
           <dl>{mission.recap.map((r) => <div key={r.term}><dt>{r.term}</dt><dd>{r.text}</dd></div>)}</dl>
           </div>
           <div className="reply"><p className="say">À essayer sur ta VM Ubuntu : <code>{mission.practice}</code></p>
-          <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(index + 1)}>Mission suivante</button>}<button type="button" onClick={() => play(index)}>{file ? 'Refaire l’enquête' : 'Rejouer avec d’autres adresses'}</button></div>
+          <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(index + 1)}>Mission suivante</button>}<button type="button" onClick={() => play(index)}>{file ? 'Refaire l’enquête' : mission.server ? 'Refaire l’opération' : 'Rejouer avec d’autres adresses'}</button></div>
         </div>
         </section>
       ) : (
-        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={!seat && !step?.visit} table={step?.table?.(world)} error={error} canSubmit={step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} />
+        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={step?.visit ? null : step?.seat && seat !== step.seat ? (seat ? 'Lève-toi, puis va au serveur.' : 'Clique sur le serveur pour t’y asseoir.') : seat ? null : 'Clique sur ton poste pour t’y asseoir.'} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? seat === step.seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} />
       )}
     </main>
   )

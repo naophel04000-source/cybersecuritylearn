@@ -1,5 +1,6 @@
 import type { FileNode, Machine } from '../machine'
 import { deviceById, type Network } from '../network'
+import { HOST, install } from '../../sites/amarre'
 import { dir, file } from './files'
 
 /** Compte normal de chaque machine : celui qu'on retrouve en quittant root. */
@@ -78,6 +79,7 @@ export function create(net: Network, device: string): Machine {
   const home = `/home/${user}`
   const tech = net.devices.find((d) => d.id === 'poste')?.nics[0]?.ip ?? '192.168.1.20'
 
+  const app = device === 'serveur' && net.dns?.[HOST] ? install(net) : null
   const mine: Record<string, FileNode> =
     device === 'poste'
       ? {
@@ -125,7 +127,7 @@ export function create(net: Network, device: string): Machine {
       root: dir({}, 'root', 0o700),
       tmp: dir({}, 'root', 0o1777),
       usr: dir({ bin: dir({}, 'root') }, 'root'),
-      var: dir({ log: dir(log, 'root'), ...(device === 'serveur' && { www: dir({ html: dir({ 'index.html': file(INDEX, 'root') }, 'root') }, 'root') }) }, 'root'),
+      var: dir({ log: dir(log, 'root'), ...(app && { lib: app.lib }), ...(device === 'serveur' && { www: dir({ html: dir({ 'index.html': file(INDEX, 'root') }, 'root'), ...(app && { amarre: app.www }) }, 'root') }) }, 'root'),
     },
     'root',
   )

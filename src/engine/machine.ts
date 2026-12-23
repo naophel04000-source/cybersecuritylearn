@@ -1,3 +1,4 @@
+import type { Response } from './http'
 import type { Network } from './network'
 import type { Output } from './terminal'
 
@@ -22,6 +23,8 @@ export type ShellOutput = Output & {
   /** Fichier à ouvrir dans l'éditeur (nano). */
   edit?: string
   exit?: boolean
+  /** Page obtenue par curl. */
+  web?: Response
 }
 
 export type Shell = {

@@ -1,3 +1,4 @@
+import type { Machine } from './machine'
 import type { Network } from './network'
 import type { Mark } from './terminal'
 
@@ -10,6 +11,9 @@ export type Answer =
   | { kind: 'port'; to: string; port: number; ok: boolean }
   | { kind: 'choice'; value: string }
   | { kind: 'look'; device: string }
+  | { kind: 'web'; flag: 'open' | 'caught' }
+  | { kind: 'output'; lines: string[] }
+  | { kind: 'disk'; server: Machine }
   | { kind: 'case'; links: Record<string, string> }
 
 export type Step = {
@@ -32,6 +36,11 @@ export type Step = {
   table?: (world: World) => string[][]
   /** Enquête : un document dont chaque détail attend une preuve (expects: 'case'). */
   board?: Board
+  /** Ordinateur où l'étape se joue, et ceux qu'elle interdit avec la raison. */
+  seat?: string
+  off?: Record<string, string>
+  /** Affiche la jauge de bruit. */
+  noisy?: boolean
   /** Coût d'une réponse fausse, pour les formats sans guidage. */
   miss?: number
   /** Renvoie null si c'est juste, sinon ce qui cloche. */
@@ -48,6 +57,8 @@ export type Mission = {
   xp: number
   /** Jouable sans avoir réussi la mission précédente. */
   open?: boolean
+  /** Le site attaqué tourne sur le disque du serveur. */
+  server?: boolean
   /** Le monde peut changer selon l'étape atteinte (panne réparée, intrus isolé). */
   build: (seed: number, step: number) => World
   steps: Step[]

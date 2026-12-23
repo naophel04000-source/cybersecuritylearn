@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { request, type Response } from '../../engine/http'
 import type { Network } from '../../engine/network'
+import { escape } from '../../sites/escape'
 import { Icon } from './icons'
 
 const HOME = ''
@@ -66,8 +67,10 @@ export function Browser({ net, device, onVisit, onFocus, pinned, onPin }: Props)
   function show(urls: string[], at: number) {
     const next = urls[at]!
     const res = next === HOME ? null : request(net, device, next)
+    // Une redirection change l'adresse affichée, comme dans un vrai navigateur.
+    if (res?.to) urls = urls.with(at, res.to)
     setNav({ urls, at, load: nav.load + 1, res })
-    setText(next)
+    setText(urls[at]!)
     if (res) onVisit(res)
   }
   const visit = (next: string) => (next === url ? show(nav.urls, nav.at) : show([...nav.urls.slice(0, nav.at + 1), next], nav.at + 1))
@@ -112,7 +115,7 @@ export function Browser({ net, device, onVisit, onFocus, pinned, onPin }: Props)
       ) : title ? (
         <div className="d-error" role="alert"><h2>{title}</h2><p>{what}</p><p>{hint}</p></div>
       ) : (
-        <iframe key={nav.load} ref={frame} title={`Page ${url}`} sandbox="allow-scripts" srcDoc={pageOf(nav.res.html, url)} />
+        <iframe key={nav.load} ref={frame} title={`Page ${url}`} sandbox="allow-scripts" srcDoc={pageOf(nav.res.plain ? `<pre>${escape(nav.res.html)}</pre>` : nav.res.html, url)} />
       )}
     </div>
   )

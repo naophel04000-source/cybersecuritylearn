@@ -13,9 +13,9 @@ function Rich({ text, onTerm }: { text: string; onTerm: (term: string) => void }
   })
 }
 
-type Props = { mission: Mission; progress: Progress; away: boolean; table?: string[][]; error: string | null; canSubmit: boolean; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void }
+type Props = { mission: Mission; progress: Progress; /** Où aller s'asseoir, sinon null. */ away: string | null; /** Jauge de 0 à 100. */ noise?: number; table?: string[][]; error: string | null; canSubmit: boolean; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void }
 
-export function Ticket({ mission, progress, away, table, error, canSubmit, onHint, onSubmit, onChoose }: Props) {
+export function Ticket({ mission, progress, away, noise, table, error, canSubmit, onHint, onSubmit, onChoose }: Props) {
   const [term, setTerm] = useState<string | null>(null)
   const [folded, setFolded] = useState(false)
   const step = mission.steps[progress.step]!
@@ -40,13 +40,15 @@ export function Ticket({ mission, progress, away, table, error, canSubmit, onHin
       <div className="reply">
       <div className="notes" aria-live="polite">
         {term && <p>{GLOSSARY[term]}</p>}
-        {!term && error && <p className="error">{error}</p>}
+        {!term && error && <p className="error"><Rich text={error} onTerm={setTerm} /></p>}
         {!term && progress.hints > 0 && <p><Rich text={step.hints[progress.hints - 1]!} onTerm={setTerm} /></p>}
       </div>
-      {away && <p className="away">Clique sur ton poste pour t’y asseoir.</p>}
+      {away && <p className="away">{away}</p>}
+      {noise !== undefined && <p className="noise"><label htmlFor="noise">Bruit : {noise} / 100</label><meter id="noise" min={0} max={100} high={60} value={noise} /></p>}
       {step.options && <div className="options">{step.options.map((o) => <button key={o} type="button" onClick={() => onChoose(o)}>{o.replace(/ (?=[:;?!»])/g, '\u00a0')}</button>)}</div>}
       <div className="actions">
         {step.expects === 'select' && !step.single && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Valider</button>}
+        {step.expects === 'disk' && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Rejouer l’attaque</button>}
         {step.expects === 'case' && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Conclure (−{step.miss} XP si c’est faux)</button>}
         {next && <button type="button" onClick={onHint}>{progress.hints === 2 ? 'Solution' : 'Indice'} (−{next} XP)</button>}
       </div>
