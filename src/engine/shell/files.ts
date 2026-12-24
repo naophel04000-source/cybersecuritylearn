@@ -98,7 +98,10 @@ export function write(m: Machine, user: string, path: string, content: string, a
   if (full === '/dev/null') return
   const text = append && node ? node.content + content : content
   if (text.length > FILE_MAX) fail(FULL)
-  if (node) node.content = text
+  if (node) {
+    node.content = text
+    delete node.size
+  }
   else attach(parent, name, file(text, user))
 }
 
@@ -145,7 +148,9 @@ export function copy(m: Machine, user: string, from: string, to: string) {
   if (source.path === target.path) return fail('source et destination identiques')
   if (source.node.type === 'file') {
     write(m, user, to, read(m, user, from))
-    if (!target.node && target.path !== '/dev/null') get(m, user, to).mode = source.node.mode & 0o777
+    const made = target.path === '/dev/null' ? undefined : get(m, user, to)
+    if (made?.type === 'file' && source.node.size) made.size = source.node.size
+    if (made && !target.node) made.mode = source.node.mode & 0o777
     return
   }
   if (inside(target.path, source.path)) return fail('impossible de copier un dossier dans lui-même')

@@ -11,7 +11,11 @@ export type Device = {
   arp?: Neighbour[]
   /** Ports TCP ouverts. */
   ports?: number[]
+  /** Câble débranché : plus aucun signal. */
+  unplugged?: boolean
 }
+/** Le PC qu'un client a posé sur l'établi : « pc-nina » appartient à nina. */
+export const isClientPc = (id: string) => id.startsWith('pc-')
 /** `lans` associe chaque réseau local au switch qui le relie (null : câble direct). */
 export type Network = { devices: Device[]; lans: Record<string, string | null>; /** Noms de domaine connus. */ dns?: Record<string, string>; /** Domaines déposés : âge en jours et titulaire. */ whois?: Record<string, { age: number; owner: string }>; /** Disque du serveur, quand un site du jeu y tourne vraiment. */ server?: Machine; /** Les disques des ordinateurs de la partie, par appareil. */ hosts?: Record<string, Machine>; /** Attaque en cours sur le serveur : ces adresses envoient chacune `rate` demandes par seconde. */ flood?: { from: string[]; rate: number }; /** Ce que le DHCP propose à un poste sans adresse. */ dhcp?: { ip: string; server: string; gateway: string } }
 
@@ -39,6 +43,7 @@ export function route(net: Network, fromId: string, dst: string): Route {
   let device = deviceById(net, fromId)
   const path = [device.id]
   let routers = 0
+  if (device.unplugged) return { ok: device.nics.some((n) => n.ip === dst), path, routers }
   while (!device.nics.some((n) => n.ip === dst)) {
     const direct = device.nics.find((n) => sameNetwork(n.ip, dst, n.prefix))
     const nextIp = direct ? dst : device.gateway

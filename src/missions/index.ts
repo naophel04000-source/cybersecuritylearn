@@ -13,11 +13,12 @@ import { mails } from './mails'
 import { porteB } from './porte-b'
 import { premierJour } from './premier-jour'
 import * as reseau from './reseau'
+import * as support from './support'
 import * as surveillance from './surveillance'
 
 /** Dans l'ordre de la campagne. Le premier niveau d'un chapitre est toujours ouvert ; réussir un niveau ouvre le suivant. Le lieu du chapitre apporte ses appareils au réseau. */
-const chapter = (title: string, role: string, site: SiteId, missions: Mission[]): Chapter => ({
-  title, role, site,
+const chapter = (title: string, role: string, site: SiteId, intro: string, missions: Mission[]): Chapter => ({
+  title, role, site, intro,
   missions: missions.map((m, i) => ({
     ...m, open: m.open || !i,
     build: (seed, step) => grow(m.build(seed, step), site),
@@ -26,22 +27,25 @@ const chapter = (title: string, role: string, site: SiteId, missions: Mission[])
 })
 
 export const CHAPTERS: Chapter[] = [
-  chapter('Le réseau', 'Technicien : comprendre et dépanner.', 'bureau', [
-    premierJour, reseau.terminal, reseau.sousReseau, imprimante, reseau.sansAdresse, autreCote, reseau.nomPerdu, reseau.uneAdresse, mails, reseau.codesWeb, reseau.fouille, intrus, reseau.panneGenerale,
+  chapter('Le support', 'Technicien : des clients, des tickets, des pannes.', 'bureau', 'Quai 9 est une petite entreprise du port. Tu es son nouveau technicien : on t’apporte les PC en panne, tu les répares.', [
+    premierJour, reseau.terminal, support.nouveaux, support.disquePlein, support.disparu, support.fige, support.logiciel, support.cable, support.oubli, reseau.fouille, support.matinee,
   ]),
-  chapter('Les accès', 'Blue Team : qui a le droit de quoi.', 'entreprise', [
+  chapter('Le réseau', 'Technicien : ce qui relie toutes les machines.', 'bureau', 'Un PC, tu sais faire. Maintenant, les pannes viennent d’entre les machines : le réseau.', [
+    imprimante, reseau.sousReseau, reseau.sansAdresse, autreCote, reseau.nomPerdu, reseau.uneAdresse, mails, reseau.codesWeb, intrus, reseau.panneGenerale,
+  ]),
+  chapter('Les accès', 'Blue Team : qui a le droit de quoi.', 'entreprise', 'Quai 9 a grandi : trois étages, des baies de serveurs, des données à protéger. Tu passes à la sécurité.', [
     acces.droits, acces.proprietaire, acces.compteDeTrop, acces.empreintes, acces.motDePasse, acces.sshNiveau, acces.cleSsh, acces.fermerSsh, acces.ancienCollegue,
   ]),
-  chapter('Les barrières', 'Blue Team : filtrer, chiffrer, sauvegarder.', 'entreprise', [
+  chapter('Les barrières', 'Blue Team : filtrer, chiffrer, sauvegarder.', 'entreprise', 'Chaque compte est à sa place. Reste à contrôler ce qui entre, ce qui sort, et ce qu’on peut perdre.', [
     barrieres.portesOuvertes, barrieres.pareFeu, barrieres.pareFeuPrecis, barrieres.espion, barrieres.chiffrer, barrieres.certificat, barrieres.sauvegarde, barrieres.miseAJour, barrieres.durcir,
   ]),
-  chapter('La surveillance', 'Blue Team : voir l’attaque, réagir, nettoyer.', 'siege', [
+  chapter('La surveillance', 'Blue Team : voir l’attaque, réagir, nettoyer.', 'siege', 'Te voilà au siège. D’autres serveurs, que personne n’a encore durcis : ici, tu repères les attaques.', [
     surveillance.journal, surveillance.compter, surveillance.estEntre, surveillance.videur, surveillance.alertes, surveillance.vague, surveillance.tourniquet, surveillance.chauffe, surveillance.revient, surveillance.fuite, surveillance.nuitDeGarde,
   ]),
-  chapter('L’attaque', 'Red Team : ouvrir une porte pour mieux la fermer.', 'siege', [porteB]),
-  chapter('L’enquête', 'Blue Team : remonter du premier mail au rapport.', 'siege', [
+  chapter('L’attaque', 'Red Team : ouvrir une porte pour mieux la fermer.', 'siege', 'Pour bien défendre, vois une fois l’attaque de l’intérieur. La direction a signé l’autorisation.', [porteB]),
+  chapter('L’enquête', 'Blue Team : remonter du premier mail au rapport.', 'siege', 'Une attaque commence souvent par un mail. Tu apprends à remonter le fil, preuve après preuve.', [
     enquete.fauxMail, enquete.enveloppe, enqueteMail, enquete.quiAClique, enquete.pieceJointe, enquete.photoBavarde, enquete.preuves, enquete.chronologie, enquete.dossier,
   ]),
 ]
 export const MISSIONS: Mission[] = CHAPTERS.flatMap((c) => c.missions)
-export const siteOf = (id: string): SiteId => CHAPTERS.find((c) => c.missions.some((m) => m.id === id))!.site
+export const chapterOf = (id: string): Chapter => CHAPTERS.find((c) => c.missions.some((m) => m.id === id))!

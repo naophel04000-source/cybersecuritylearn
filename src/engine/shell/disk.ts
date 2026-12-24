@@ -1,11 +1,11 @@
 import type { FileNode, Machine } from '../machine'
-import { deviceById, type Network } from '../network'
+import { deviceById, isClientPc, type Network } from '../network'
 import { HOST, install } from '../../sites/amarre'
 import { setPassword } from '../host'
 import { dir, file } from './files'
 
 /** Compte normal de chaque machine : celui qu'on retrouve en quittant root. */
-export const userOf = (device: string) => (device === 'poste' ? 'tech' : 'admin')
+export const userOf = (device: string) => (device === 'poste' ? 'tech' : isClientPc(device) ? device.slice(3) : 'admin')
 
 // 198.51.100.0/24 est réservé à la documentation : aucune machine réelle n'est visée.
 const ATTACKER = '198.51.100.23'
@@ -100,7 +100,9 @@ export function create(net: Network, device: string): Machine {
         }
       : device === 'serveur'
         ? { 'a-faire.txt': file('Lire /var/log/auth.log : beaucoup d’échecs cette nuit.\n', user) }
-        : {}
+        : isClientPc(device)
+          ? { Documents: dir({}, user), Images: dir({}, user), 'Téléchargements': dir({}, user) }
+          : {}
   const log = {
     syslog: file(`Jan 12 07:55:01 ${hostname} systemd[1]: Reached target multi-user.target - Multi-User System.\n`, 'root', 0o640),
     ...(device === 'serveur' && {

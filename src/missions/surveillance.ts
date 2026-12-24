@@ -641,7 +641,7 @@ export const tourniquet: Mission = {
     }),
     act({
       seat: 'serveur',
-      say: 'nginx sait compter les demandes. Inès a préparé deux lignes, encore en commentaire.',
+      say: 'nginx sait compter les demandes. J’ai préparé deux lignes, encore en commentaire.',
       goal: 'Retire leur # dans `sudo nano /etc/nginx/nginx.conf`, puis enregistre.',
       hints: ['# met une ligne en sommeil. Laisse celui des phrases en français.', 'Les deux lignes commencent par limit_req.', 'Efface le # devant limit_req_zone et devant limit_req, puis Ctrl+O.'],
       solve: () => [`sudo nano ${CONF}`, { path: CONF, edit: () => nginxConf(true) }],
@@ -710,7 +710,7 @@ export const chauffe: Mission = {
   steps: [
     find({
       seat: 'serveur',
-      say: 'Le ventilateur du serveur hurle. `ps aux` montre chaque programme, et ce qu’il consomme.',
+      say: 'Le ventilateur du serveur hurle, comme le PC de Marc un jour. Même réflexe : `ps aux`.',
       goal: 'Quel est le numéro (PID) de celui qui dévore le processeur ?',
       hints: ['La colonne %CPU dit qui travaille le plus.', 'Le PID est la deuxième colonne.', 'Tape `ps aux`, et trouve la ligne à 97.3.'],
       solve: () => ['ps aux'],

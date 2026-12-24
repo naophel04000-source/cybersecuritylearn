@@ -1,3 +1,4 @@
+import { isClientPc } from '../engine/network'
 import type { SiteId } from '../missions/company'
 
 export type Point = { x: number; y: number }
@@ -15,6 +16,7 @@ export const KINDS = kinds({
   coeur: { floor: 420, box: [364, 300, 72, 120], stand: 350, dir: 1, spot: [400, 292] },
   router: { floor: 420, box: [604, 312, 74, 54], stand: 594, dir: 1, spot: [640, 300] },
   parefeu: { floor: 420, box: [0, 322, 66, 46], stand: -10, dir: 1, spot: [33, 300] },
+  etabli: { floor: 420, box: [246, 352, 82, 68], stand: 236, dir: 1, spot: [290, 474] },
   intrus: { floor: 420, box: [486, 386, 68, 40], stand: 474, dir: 1, spot: [520, 456] },
   ecrans: { floor: 246, box: [0, 112, 226, 92], stand: 113, dir: 1, spot: [113, 100] },
   borne: { floor: 246, box: [0, 106, 50, 26], stand: 25, dir: 1, spot: [25, 100] },
@@ -40,6 +42,8 @@ export type Site = {
   cables: Record<string, Points>
 }
 
+/** Tous les PC des clients se posent au même endroit : l'établi. */
+export const slot = (id: string) => (isClientPc(id) ? 'etabli' : id)
 export const QUAY = { y: 430, from: 790, to: 970 }
 export const levelY = (level: number) => 420 - 174 * level
 /** Pose un objet à l'étage `level`, décalé de `dx`. Sur le quai, rien ne bouge. */
@@ -68,11 +72,12 @@ export const SITES: Record<SiteId, Site> = {
     box: [0, 0, 1200, 520], view: [40, 60, 1180],
     levels: [{ y: 420, from: 96, to: 764 }, { y: 246, from: 96, to: 668 }],
     shafts: [[748, 668]], start: { x: 700, y: 420 }, pace: 1,
-    places: { poste: put('bureau', 0, 1), imprimante: put('imprimante', 0, 1), serveur: put('serveur'), switch: put('switch'), router: put('router'), intrus: put('intrus'), ...OUTSIDE },
+    places: { poste: put('bureau', 0, 1), imprimante: put('imprimante', 0, 1), serveur: put('serveur'), switch: put('switch'), router: put('router'), etabli: put('etabli'), intrus: put('intrus'), ...OUTSIDE },
     cables: {
       'poste>switch': [[230, 236], [230, 262], [392, 262], [392, 334]],
       'imprimante>switch': [[600, 236], [600, 262], [408, 262], [408, 334]],
       'serveur>switch': [[196, 346], [372, 346]],
+      'etabli>switch': [[310, 386], [310, 372], [386, 372], [386, 356]],
       'intrus>switch': [[520, 408], [414, 408], [414, 356]],
       'switch>router': [[428, 346], [614, 346]],
       ...outside(640),

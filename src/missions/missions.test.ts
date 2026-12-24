@@ -3,6 +3,7 @@ import { isDone, reward, start, submit, takeHint } from '../engine/mission'
 import { isIp } from '../engine/network'
 import { request } from '../engine/http'
 import { shell } from '../engine/shell'
+import { MANUAL } from '../engine/shell/manual'
 import { GLOSSARY } from '../glossary'
 import type { Machine } from '../engine/machine'
 import type { Mission, Step, World } from '../engine/mission'
@@ -172,4 +173,20 @@ describe.each(MISSIONS.flatMap(({ id, demos }) => (demos ?? []).map((demo) => ({
 
 it('chaque mission commence par une démonstration', () => {
   for (const m of MISSIONS) expect(m.demos?.[0]?.step, m.id).toBe(0)
+})
+
+it('n’attend jamais une commande que personne n’a encore montrée', () => {
+  /** Le premier mot de chaque morceau, sans « sudo » ni son option. */
+  const words = (text: string) => text.split(/[|;]|&&/).map((c) => c.trim().replace(/^sudo (-u \S+ )?/, '').split(/\s/)[0]!).filter((c) => c in MANUAL)
+  const seen = new Set<string>()
+  for (const m of MISSIONS) {
+    for (const d of m.demos ?? []) for (const b of d.beats(d.build())) words(b.cmd ?? '').forEach((c) => seen.add(c))
+    m.steps.forEach((s, i) => {
+      for (const [, cmd] of `${s.say} ${s.goal}`.matchAll(/`([^`]+)`/g)) words(cmd!).forEach((c) => seen.add(c))
+      if (!s.solve) return
+      const w = m.build(7, i)
+      boot(m, w)
+      for (const move of s.solve(w)) if (typeof move === 'string') for (const c of words(move)) expect(seen, `${m.id}, étape ${i + 1}`).toContain(c)
+    })
+  }
 })

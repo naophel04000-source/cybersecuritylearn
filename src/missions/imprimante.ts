@@ -20,6 +20,7 @@ export const imprimante: Mission = {
   },
   steps: [
     {
+      who: 'Léa',
       say: 'Plus personne n’arrive à imprimer. L’imprimante est pourtant allumée.',
       goal: 'Envoie un [ping] à l’imprimante, avec l’adresse du plan.',
       expects: 'ping',

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import type { SiteId } from '../missions/company'
-import { SITES, type Point } from './places'
+import { SITES, slot, type Point } from './places'
 import { backdrop, Cabin, Network, percent, Place } from './Scene'
 import { walker } from './walk'
 import './World.css'
@@ -8,7 +8,7 @@ import './World.css'
 type Props = {
   place: SiteId
   devices: { id: string; name: string }[]
-  intruder: boolean
+  guests: string[]
   paused: boolean
   goto?: string
   onUse: (device: string) => void
@@ -86,7 +86,7 @@ const underground = (
   </g>
 )
 
-export function World({ place, devices, intruder, paused, goto, onUse }: Props) {
+export function World({ place, devices, guests, paused, goto, onUse }: Props) {
   const site = SITES[place]
   const [x0, y0, w0, h0] = site.box
   const { floor, route, distance, toward, between } = useMemo(() => walker(site), [site])
@@ -183,7 +183,7 @@ export function World({ place, devices, intruder, paused, goto, onUse }: Props) 
         left -= length
       }
       if (goal && !path.length) {
-        dir = site.places[goal]!.stand.dir
+        dir = site.places[slot(goal)]!.stand.dir
         if (goal === 'poste' && !seated) { seated = true; wait = 0.4 }
         wait -= dt
         if (wait <= 0 || still) {
@@ -203,7 +203,7 @@ export function World({ place, devices, intruder, paused, goto, onUse }: Props) 
       const id = best && best.far < 45 ? best.id : undefined
       if (id !== close) setNear((close = id))
     }
-    const nearest = () => live.current.devices.filter((d) => site.places[d.id]).map(({ id }) => ({ id, far: distance(at, site.places[id]!.stand) })).sort((a, b) => a.far - b.far)[0]
+    const nearest = () => live.current.devices.filter((d) => site.places[slot(d.id)]).map(({ id }) => ({ id, far: distance(at, site.places[slot(id)]!.stand) })).sort((a, b) => a.far - b.far)[0]
 
     const loop = (now: number) => { frame = requestAnimationFrame(loop); tick(now) }
     const stop = () => { path = []; goal = undefined; held = '' }
@@ -234,7 +234,7 @@ export function World({ place, devices, intruder, paused, goto, onUse }: Props) 
         go(toward(way, at))
       } else if (key === 'enter' && !e.repeat && !target.closest('button, a')) {
         const best = nearest()
-        if (best) go(site.places[best.id]!.stand, best.id)
+        if (best) go(site.places[slot(best.id)]!.stand, best.id)
       }
     }
     const onUp = (e: KeyboardEvent) => { if (e.key.toLowerCase() === held) stop() }
@@ -279,13 +279,13 @@ export function World({ place, devices, intruder, paused, goto, onUse }: Props) 
           {backdrop}
           {underground}
           <Place id={place} />
-          <Network site={site} intruder={intruder} />
+          <Network site={site} guests={guests} />
           {lift && <g ref={cabin}><Cabin x={site.shafts[0]![0]} /></g>}
           <ellipse ref={ring} rx="15" ry="4" fill="none" stroke="#f4bf45" strokeWidth="3" opacity="0" />
           <g ref={person}><ellipse rx="13" ry="2.6" fill="#1d2342" opacity=".28" />{body}</g>
         </svg>
         {devices.map(({ id, name }) => {
-          const spot = site.places[id]
+          const spot = site.places[slot(id)]
           if (!spot) return null
           const [x, y, w, h] = spot.box
           return (

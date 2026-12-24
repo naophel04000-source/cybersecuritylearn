@@ -1,10 +1,12 @@
-import type { FileNode } from '../machine'
+import type { FileNode, Machine } from '../machine'
 import { each, error, inputs, options, print, session, toLines, usage, type Context, type Run } from './context'
 import { baseName, can, copy, DENIED, fail, get, IS_DIR, isDir, join, list, locate, makeDir, messageOf, MISSING, move, NOT_DIR, parseMode, read, remove, write } from './files'
 import { glob, matcher } from './parse'
 
 const bytes = (text: string) => new TextEncoder().encode(text).length
-const sizeOf = (node: FileNode) => (node.type === 'dir' ? 4096 : bytes(node.content))
+const sizeOf = (node: FileNode) => (node.type === 'dir' ? 4096 : node.size ?? bytes(node.content))
+/** Le poids d'un dossier avec tout ce qu'il contient. */
+const weigh = (node: FileNode): number => sizeOf(node) + (node.type === 'dir' ? Object.values(node.entries).reduce((sum, n) => sum + weigh(n), 0) : 0)
 
 function rights(node: FileNode) {
   const bits = [...'rwxrwxrwx'].map((c, i) => (node.mode & (0o400 >> i) ? c : '-'))
@@ -13,8 +15,37 @@ function rights(node: FileNode) {
 }
 function readable(size: number) {
   if (size < 1024) return String(size)
-  const value = size / 1024
-  return `${value < 10 ? value.toFixed(1).replace('.', ',') : Math.ceil(value)}K`
+  const power = Math.min(3, Math.floor(Math.log2(size) / 10))
+  const value = size / 1024 ** power
+  return `${value < 10 ? value.toFixed(1).replace('.', ',') : Math.ceil(value)}${'KMG'[power - 1]}`
+}
+
+export const GIGA = 1024 ** 3
+const DISK = 50 * GIGA
+/** La place prise par le système, que le jeu ne simule pas fichier par fichier. */
+const SYSTEM = 11 * GIGA
+export function diskUse(m: Machine) {
+  const used = SYSTEM + weigh(m.root)
+  return { used, free: Math.max(0, DISK - used), percent: Math.min(100, Math.ceil((used / DISK) * 100)) }
+}
+const df: Run = (ctx) => {
+  const { on } = options(ctx, 'hT')
+  const { used, free, percent } = diskUse(ctx.machine)
+  const show = (n: number) => (on.has('h') ? readable(n) : String(Math.ceil(n / 1024)))
+  const row = (...[name, size, use, left, part, at]: string[]) => `${name!.padEnd(17)}${size!.padStart(9)} ${use!.padStart(9)} ${left!.padStart(9)} ${part!.padStart(4)} ${at}`
+  print(ctx, [row('Sys. de fichiers', on.has('h') ? 'Taille' : 'blocs de 1K', 'Utilisé', 'Dispo', 'Uti%', 'Monté sur'), row('/dev/sda1', show(DISK), show(used), show(free), `${percent}%`, '/')])
+}
+const du: Run = (ctx) => {
+  const { on, rest } = options(ctx, 'sh')
+  const show = (path: string, node: FileNode) => print(ctx, [`${on.has('h') ? readable(weigh(node)) : Math.ceil(weigh(node) / 1024)}\t${path}`])
+  each(ctx, rest.length ? rest : ['.'], (p) => {
+    // Sans -s, du pèse aussi chaque sous-dossier, du plus profond au plus proche.
+    const deep = (path: string, node: FileNode) => {
+      if (node.type === 'dir' && !on.has('s')) for (const [name, n] of Object.entries(node.entries)) if (n.type === 'dir') deep(join(path, name), n)
+      show(path, node)
+    }
+    deep(p, get(ctx.machine, ctx.user, p))
+  }, (p) => `du: impossible d’accéder à « ${p} »`)
 }
 
 const ls: Run = (ctx) => {
@@ -193,13 +224,13 @@ const grep: Run = (ctx) => {
 }
 
 const sort: Run = (ctx) => {
-  const { on, values, rest } = options(ctx, 'rnu', 'tk')
+  const { on, values, rest } = options(ctx, 'rnuh', 'tk')
   const column = values.get('k')
   if (column && !/^\d+/.test(column)) usage('-k attend un numéro de colonne')
   const part = (l: string) => (column ? (values.has('t') ? l.split(values.get('t')!) : l.trim().split(/\s+/))[parseInt(column) - 1] ?? '' : l)
-  const value = (l: string) => parseFloat(part(l)) || 0
+  const value = (l: string) => (parseFloat(part(l).replace(',', '.')) || 0) * (on.has('h') ? 1024 ** ('KMG'.indexOf(part(l).match(/^[\d.,]+([KMG])/)?.[1] ?? ' ') + 1) : 1)
   const lines = inputs(ctx, rest).flatMap((i) => i.lines)
-  lines.sort((a, b) => (on.has('n') ? value(a) - value(b) : column ? part(a).localeCompare(part(b), 'fr') : 0) || a.localeCompare(b, 'fr'))
+  lines.sort((a, b) => (on.has('n') || on.has('h') ? value(a) - value(b) : column ? part(a).localeCompare(part(b), 'fr') : 0) || a.localeCompare(b, 'fr'))
   if (on.has('r')) lines.reverse()
   print(ctx, on.has('u') ? [...new Set(lines)] : lines)
 }
@@ -272,7 +303,7 @@ const nano: Run = (ctx) => {
 }
 
 export const FILE_COMMANDS: Record<string, Run> = {
-  ls, cd, mkdir, touch, rm, cp, mv, chmod, cat, wc, grep, sort, uniq, cut, find, echo, nano,
+  ls, cd, df, du, mkdir, touch, rm, cp, mv, chmod, cat, wc, grep, sort, uniq, cut, find, echo, nano,
   pwd: (ctx) => print(ctx, [ctx.machine.cwd]),
   head: part((lines, n) => lines.slice(0, n)),
   tail: part((lines, n) => lines.slice(Math.max(0, lines.length - n))),

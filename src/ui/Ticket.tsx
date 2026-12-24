@@ -25,7 +25,7 @@ export const Table = ({ rows }: { rows: string[][] }) => (
   </table>
 )
 
-type Props = { mission: Mission; progress: Progress; /** Où il faut être pour jouer cette étape, si on n'y est pas. */ away: 'poste' | 'serveur' | null; onGo: () => void; /** Jauge de 0 à 100. */ noise?: number; table?: string[][]; error: string | null; canSubmit: boolean; /** Une démonstration prépare cette étape ; `new` tant qu'elle n'a pas été vue. */ demo?: 'new' | 'seen'; onDemo: () => void; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void; onAnswer: (value: string) => void }
+type Props = { mission: Mission; progress: Progress; /** Où il faut être pour jouer cette étape, si on n'y est pas. */ away: string | null; onGo: () => void; /** Jauge de 0 à 100. */ noise?: number; table?: string[][]; error: string | null; canSubmit: boolean; /** Une démonstration prépare cette étape ; `new` tant qu'elle n'a pas été vue. */ demo?: 'new' | 'seen'; onDemo: () => void; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void; onAnswer: (value: string) => void }
 
 export function Ticket({ mission, progress, away, onGo, noise, table, error, canSubmit, demo, onDemo, onHint, onSubmit, onChoose, onAnswer }: Props) {
   const [term, setTerm] = useState<string | null>(null)
@@ -41,7 +41,7 @@ export function Ticket({ mission, progress, away, onGo, noise, table, error, can
       {mission.steps.length > 1 && <ol className="steps" aria-label={`Étape ${progress.step + 1} sur ${mission.steps.length}`}>
         {mission.steps.map((_, i) => <li key={i} data-state={i < progress.step ? 'done' : i === progress.step ? 'now' : 'todo'} />)}
       </ol>}
-      <p className="say"><b>Inès</b> <Rich text={step.say} onTerm={setTerm} /></p>
+      <p className="say"><b>{step.who ?? 'Inès'}</b> <Rich text={step.say} onTerm={setTerm} /></p>
       <h1><Rich text={step.goal} onTerm={setTerm} /></h1>
       </div>
       {table && <Table rows={table} />}
@@ -60,7 +60,7 @@ export function Ticket({ mission, progress, away, onGo, noise, table, error, can
         </form>
       )}
       <div className="actions">
-        {away && <button type="button" className="main" onClick={onGo}>{away === 'poste' ? 'Aller à ton poste' : 'Aller au serveur'}</button>}
+        {away && <button type="button" className="main" onClick={onGo}>Aller {away}</button>}
         {step.expects === 'select' && !step.single && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Valider</button>}
         {step.expects === 'disk' && !away && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>{step.action ?? 'Rejouer l’attaque'}</button>}
         {step.expects === 'case' && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Conclure (−{step.miss} XP si c’est faux)</button>}

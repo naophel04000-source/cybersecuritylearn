@@ -5,7 +5,7 @@ import type { Output } from './terminal'
 
 /** Contrat partagé : un poste a son propre disque, son utilisateur et son historique. */
 export type FileNode =
-  | { type: 'file'; content: string; mode: number; owner: string }
+  | { type: 'file'; content: string; mode: number; owner: string; /** Taille annoncée d'un gros fichier dont le contenu n'est pas simulé : une vidéo, une archive. */ size?: number }
   | { type: 'dir'; entries: Record<string, FileNode>; mode: number; owner: string }
 
 export type Machine = {

@@ -4,7 +4,7 @@ import type { SiteId } from '../missions/company'
 import { frame, frontOf, type Demo as Script } from '../missions/demo'
 import { Board } from './desktop/Board'
 import { Desktop } from './desktop/Desktop'
-import { Scene, spotStyle } from './Scene'
+import { guestsOf, Scene, spotStyle } from './Scene'
 import { Rich, Table } from './Ticket'
 import { GLOSSARY } from '../glossary'
 
@@ -40,7 +40,7 @@ export function Demo({ demo, place, title, onEnd }: Props) {
 
   const trip = useMemo(() => (f.trip && !typing ? { id: Date.now(), path: f.trip.path, ok: f.trip.ok } : null), [f, typing])
   const plan = (
-    <Scene trip={trip} intruder={world.net.devices.some((d) => d.id === 'intrus')} place={place}>
+    <Scene trip={trip} guests={guestsOf(world.net)} place={place}>
       {[...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }].map(({ id, name, ip }) => {
         const style = spotStyle(place, id)
         return style && <div key={id} className="tag" data-hot={beat.spot === id || undefined} style={style}><span>{name}</span>{ip && <b>{beat.hidden?.includes(id) ? '?' : ip}</b>}</div>

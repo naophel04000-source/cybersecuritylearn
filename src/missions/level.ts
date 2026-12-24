@@ -6,7 +6,7 @@ import type { Demo } from './demo'
 import { ipOf, office } from './office'
 
 /** De quoi écrire un niveau en quelques lignes. Trois sortes d'étapes : agir, répondre, choisir. */
-type Base = Pick<Step, 'say' | 'goal' | 'hints' | 'seat' | 'table' | 'off' | 'miss' | 'mark'>
+type Base = Pick<Step, 'say' | 'who' | 'goal' | 'hints' | 'seat' | 'table' | 'off' | 'miss' | 'mark'>
 
 /** Le joueur agit dans le terminal. `done` : null si c'est fait, une phrase si c'est raté, '' s'il explore. */
 export const act = ({ done, ...s }: Base & { solve: (w: World) => Move[]; done: (a: Run, w: World) => string | null }): Step => ({

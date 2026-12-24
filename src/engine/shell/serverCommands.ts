@@ -549,17 +549,21 @@ const apt: Run = (ctx) => {
   needRoot(ctx, 'Could not open lock file /var/lib/dpkg/lock-frontend - open (13: Permission denied). Ajoute sudo devant')
   if (verb === 'update') return print(ctx, ['Hit:1 http://archive.ubuntu.com/ubuntu noble-updates InRelease', 'Reading package lists... Done', old.length ? `${old.length} packages can be upgraded. Run 'apt list --upgradable' to see them.` : 'All packages are up to date.'])
   const have = packages(m, INSTALLED)
-  const lost = names.find((n) => !have.has(n))
+  const offered = packages(m, OFFERED)
+  const lost = names.find((n) => !have.has(n) && !offered.has(n))
   if (verb === 'install' && !names.length) return usage('il manque le nom d’un paquet')
   if (lost) return fail(`Unable to locate package ${lost}`)
+  const fresh = verb === 'install' ? names.filter((n) => !have.has(n)) : []
   const chosen = verb === 'install' ? old.filter(([n]) => names.includes(n)) : old
-  if (!chosen.length) return print(ctx, ['0 upgraded, 0 newly installed, 0 to remove.'])
+  if (!chosen.length && !fresh.length) return print(ctx, ['0 upgraded, 0 newly installed, 0 to remove.'])
   const go = (result: ShellOutput) => {
     chosen.forEach(([n, , now]) => have.set(n, now))
+    fresh.forEach((n) => have.set(n, offered.get(n)!))
     write(m, 'root', INSTALLED, [...have].map((p) => `${p.join(' ')}\n`).join(''))
-    say(result, ...chosen.map(([n, was, now]) => `Setting up ${n} (${now}) over (${was}) ...`), `${chosen.length} upgraded, 0 newly installed, 0 to remove.`)
+    say(result, ...chosen.map(([n, was, now]) => `Setting up ${n} (${now}) over (${was}) ...`), ...fresh.map((n) => `Setting up ${n} (${offered.get(n)}) ...`), `${chosen.length} upgraded, ${fresh.length} newly installed, 0 to remove.`)
   }
-  print(ctx, ['The following packages will be upgraded:', `  ${chosen.map(([n]) => n).join(' ')}`])
+  if (chosen.length) print(ctx, ['The following packages will be upgraded:', `  ${chosen.map(([n]) => n).join(' ')}`])
+  if (fresh.length) print(ctx, ['The following NEW packages will be installed:', `  ${fresh.join(' ')}`])
   if (flags.includes('-y')) return go(ctx.result)
   ask(m, 'Do you want to continue? [Y/n] ', false, (text, result) => (/^(y|yes|o|oui)?$/i.test(text.trim()) ? go(result) : say(result, 'Abort.')))
 }

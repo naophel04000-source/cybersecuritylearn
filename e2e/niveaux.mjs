@@ -30,7 +30,7 @@ async function play(m) {
   const hosts = {}
   // Le bouton du ticket mène au bon ordinateur ; il n'est pas là quand on y est déjà, même par ssh.
   const sit = async (id) => {
-    const go = page.getByRole('button', { name: id === 'poste' ? 'Aller à ton poste' : 'Aller au serveur' })
+    const go = page.getByRole('button', { name: id === 'poste' ? 'Aller à ton poste' : id === 'serveur' ? 'Aller au serveur' : /^Aller au PC / })
     if (!(await go.count())) return
     await go.click()
     await page.locator(`main[data-seat="${id}"]`).waitFor()
@@ -40,7 +40,7 @@ async function play(m) {
     boot(m, w, hosts)
     if (m.server) w.net.server = hosts.serveur
     await page.waitForFunction((goal) => document.querySelector('.ticket h1')?.textContent.replace(/\s+/g, ' ').trim() === goal, plain(step.goal))
-    await sit(step.seat ?? 'poste')
+    if (step.expects !== 'look') await sit(step.seat ?? 'poste')
     const ticket = page.locator('.ticket')
     assert.ok(await ticket.evaluate((e) => [e, ...e.children].every((c) => c.scrollWidth <= c.clientWidth + 1) && (innerWidth < 860 || e.scrollHeight <= e.clientHeight + 1)), `${m.id} étape ${i + 1} : le ticket déborde`)
     await page.screenshot({ path: `e2e/out/niveau-${m.id}-${i + 1}.png` })
@@ -63,6 +63,11 @@ async function play(m) {
     if (step.expects === 'text') {
       await page.locator('#found').fill(step.solution(w).value)
       await page.locator('#found').press('Enter')
+    } else if (step.expects === 'look') {
+      const up = page.getByRole('button', { name: 'Se lever' })
+      if (await up.count()) await up.click()
+      // Au téléphone, l'appareil est parfois hors de l'écran : la vue suit ensuite le personnage.
+      await page.locator('.spot', { hasText: w.net.devices.find((d) => d.id === step.visit)?.name ?? 'Switch' }).dispatchEvent('click')
     } else if (step.expects === 'choice') await page.locator('.options button').nth(step.options.indexOf(step.solution(w).value)).click()
     else if (step.expects === 'disk') await page.locator('.actions .main').click()
   }

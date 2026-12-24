@@ -31,9 +31,9 @@ function ip(net: Network, self: string, args: string[], contacted: string[]): Ou
       { text: '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536' },
       { text: '    inet 127.0.0.1/8 scope host lo' },
       ...device.nics.flatMap((n, i): Line[] => [
-        { text: `${i + 2}: ${n.dev}: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500` },
+        { text: `${i + 2}: ${n.dev}: <${device.unplugged ? 'NO-CARRIER,BROADCAST,MULTICAST,UP' : 'BROADCAST,MULTICAST,UP,LOWER_UP'}> mtu 1500 state ${device.unplugged ? 'DOWN' : 'UP'}` },
         { text: `    link/ether ${n.mac}` },
-        { text: `    inet ${n.ip}/${n.prefix} brd ${broadcastOf(n.ip, n.prefix)} scope global ${n.dev}`, mark: 'address' },
+        ...(device.unplugged ? [] : [{ text: `    inet ${n.ip}/${n.prefix} brd ${broadcastOf(n.ip, n.prefix)} scope global ${n.dev}`, mark: 'address' as const }]),
       ]),
     )
   }

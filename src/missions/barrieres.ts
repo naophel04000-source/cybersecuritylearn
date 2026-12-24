@@ -409,7 +409,7 @@ export const certificat: Mission = {
     }),
     act({
       seat: 'serveur',
-      say: 'Le bon certificat doit prendre la place de l’ancien.',
+      say: 'Le bon certificat doit prendre la place de l’ancien. `cp` copie un fichier vers un autre.',
       goal: 'Copie-le sur `/etc/nginx/ssl/intranet.crt`.',
       hints: ['cp, la source, puis la destination.', 'Ce dossier est à root : sudo.', `Tape \`sudo cp certificats/b.crt ${CRT}\`.`],
       solve: () => [`sudo cp certificats/${NEXT} ${CRT}`],

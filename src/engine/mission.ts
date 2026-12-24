@@ -25,6 +25,8 @@ export type Move = string | { path: string; edit: (text: string) => string }
 
 export type Step = {
   say: string
+  /** Qui parle. Par défaut, Inès. */
+  who?: string
   goal: string
   /** Du coup de pouce à la solution expliquée. */
   hints: [string, string, string]

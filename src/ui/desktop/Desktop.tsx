@@ -176,7 +176,7 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
         ))}
         <p className="d-host">{machine.hostname}</p>
         <Clock />
-        <button type="button" className="d-leave" onClick={onLeave}><Icon name="leave" /><span>Se lever</span></button>
+        <button type="button" className="d-leave" aria-label="Se lever" title="Se lever" onClick={onLeave}><Icon name="leave" /><span>Se lever</span></button>
       </div>
     </div>
   )

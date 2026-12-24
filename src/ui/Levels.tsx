@@ -8,6 +8,7 @@ type Best = Record<string, number>
 export const isOpen = (all: Mission[], i: number, best: Best) => i === 0 || !!all[i]!.open || !!best[all[i]!.id] || !!best[all[i - 1]!.id]
 export const stars = (m: Mission, best: Best) => (best[m.id] ? (best[m.id]! >= m.xp * 0.9 ? 3 : best[m.id]! >= m.xp * 0.65 ? 2 : 1) : 0)
 
+const PLACES = { bureau: 'au petit bureau', entreprise: 'aux trois étages', siege: 'au siège' }
 const GRADES = ['Stagiaire IT', 'Technicien', 'Administrateur', 'Défenseur', 'Analyste SOC', 'Enquêteur', 'Architecte cybersécurité']
 export function grade(all: Mission[], best: Best) {
   const total = all.reduce((sum, m) => sum + m.xp, 0)
@@ -41,7 +42,7 @@ export function Levels({ chapters, best, current, onPlay, onClose }: { chapters:
         const done = c.missions.filter((m) => best[m.id]).length
         return (
           <section key={c.title} className="l-bay">
-            <h2>{c.title}</h2>
+            <h2>{c.title} <small>{PLACES[c.site]}</small></h2>
             <p>{c.role} <b>{done} / {c.missions.length}</b></p>
             <ol>
               {c.missions.map((m) => {

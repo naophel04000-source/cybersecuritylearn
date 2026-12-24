@@ -22,6 +22,7 @@ export const mails: Mission = {
   },
   steps: [
     {
+      who: 'Léa',
       say: 'Je ne reçois plus mes mails. Le serveur est peut-être éteint ?',
       goal: 'Envoie un ping au serveur.',
       expects: 'ping',
@@ -31,7 +32,7 @@ export const mails: Mission = {
     },
     {
       say: 'Il répond. Mais sur une machine, chaque service a son [port].',
-      goal: 'Teste mon port de réception : `nc -zv <adresse> <port>`',
+      goal: 'Teste son port de réception : `nc -zv <adresse> <port>`',
       table: settings('POP3', 110),
       hints: ['Le port de réception est dans la fiche.', 'Remplace <adresse> et <port>, sans les chevrons.', 'L’adresse est celle du serveur, et le port est 110.'],
       ...testPort(110, false, 'Regarde la ligne « Réception » de la fiche.'),
@@ -43,15 +44,16 @@ export const mails: Mission = {
       ...testPort(993, true, 'Bon serveur, mais ce n’est pas le port 993.'),
     },
     {
-      say: 'Celui-là est ouvert. Je lis mes mails au bureau et sur mon téléphone.',
-      goal: 'Pourquoi IMAP me convient mieux que POP3 ?',
+      say: 'Celui-là est ouvert. Léa lit ses mails au bureau et sur son téléphone.',
+      goal: 'Pourquoi IMAP lui convient mieux que POP3 ?',
       expects: 'choice',
       options: [IMAP, 'IMAP envoie aussi les mails', 'IMAP marche sans réseau'],
-      hints: ['Mes deux appareils doivent voir les mêmes mails.', 'Où doivent rester les mails pour ça ?', 'Sur le serveur. POP3, lui, les télécharge sur un appareil.'],
-      check: checkChoice(IMAP, { 'IMAP envoie aussi les mails': 'Non : l’envoi, c’est SMTP. Pense à mes deux appareils.', 'IMAP marche sans réseau': 'Non : il lit les mails sur le serveur. Pense à mes deux appareils.' }),
+      hints: ['Ses deux appareils doivent voir les mêmes mails.', 'Où doivent rester les mails pour ça ?', 'Sur le serveur. POP3, lui, les télécharge sur un appareil.'],
+      check: checkChoice(IMAP, { 'IMAP envoie aussi les mails': 'Non : l’envoi, c’est SMTP. Pense à ses deux appareils.', 'IMAP marche sans réseau': 'Non : il lit les mails sur le serveur. Pense à ses deux appareils.' }),
       solution: () => ({ kind: 'choice', value: IMAP }),
     },
     {
+      who: 'Léa',
       say: 'Mes mails arrivent ! Reste l’envoi, qui passe par SMTP.',
       goal: 'Vérifie que mon port d’envoi est ouvert.',
       table: settings('IMAP', 993),

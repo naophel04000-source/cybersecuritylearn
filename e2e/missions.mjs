@@ -82,7 +82,7 @@ await Promise.all([
     await g.sit()
     const server = await g.ip('Serveur')
     await g.cmd(`ping ${server}`)
-    await g.goal('Teste mon port')
+    await g.goal('Teste son port')
     await g.cmd(`nc -zv ${server} 80`)
     await g.says('Regarde la ligne « Réception »')
     await g.shot()

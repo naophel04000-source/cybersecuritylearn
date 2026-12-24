@@ -1,16 +1,20 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import type { Network as Net } from '../engine/network'
 import { EXTRAS, type SiteId } from '../missions/company'
-import { levelY, SITES, type KindId, type Points, type Site } from './places'
+import { levelY, SITES, slot, type KindId, type Points, type Site } from './places'
+
+/** Les appareils qui ne sont là que le temps d'une mission. */
+export const guestsOf = (net: Net) => net.devices.map((d) => d.id).filter((id) => id === 'intrus' || slot(id) !== id)
 
 /** Place un point du dessin sur la page, en pourcentage du cadre du lieu. */
 export const percent = ({ box: [x0, y0, w, h] }: Site, x: number, y: number) => ({ left: `${((x - x0) / w) * 100}%`, top: `${((y - y0) / h) * 100}%` })
 /** Sur le plan, seuls les appareils dont les missions parlent ont une étiquette. */
 export const spotStyle = (site: SiteId, id: string) => {
-  const place = SITES[site].places[id]
+  const place = SITES[site].places[slot(id)]
   return place && !EXTRAS[site].some((e) => e.id === id) ? percent(SITES[site], ...place.spot) : null
 }
 
-const cable = (site: Site, a: string, b: string): Points => site.cables[`${a}>${b}`] ?? [...(site.cables[`${b}>${a}`] ?? [])].reverse()
+const cable = (site: Site, a: string, b: string): Points => site.cables[`${slot(a)}>${slot(b)}`] ?? [...(site.cables[`${slot(b)}>${slot(a)}`] ?? [])].reverse()
 const line = (p: Points) => 'M' + p.map((q) => q.join(' ')).join('L')
 
 /** Un grand lieu tient dans le même cadre : on y épaissit les traits et le paquet d'autant. */
@@ -147,6 +151,17 @@ const Sitting = ({ shirt, hair, skin }: Look) => (
   <g><circle cx="166" cy="186" r="12" fill={skin} /><path d="M154 183C152 168 180 168 179 182Z" fill={hair} /><path d="M150 246V216C150 198 182 198 182 214L204 212V220L180 226V246Z" fill={shirt} /></g>
 )
 
+/** Le client attend à côté de l'établi, tourné vers son PC. */
+const Standing = ({ shirt, hair, skin }: Look) => (
+  <g transform="translate(346 420)" strokeLinecap="round" fill="none">
+    <ellipse rx="13" ry="2.6" fill="#1d2342" opacity=".28" /><path d="M-2 -28V-2M4 -28V-2" stroke="#2b3466" strokeWidth="7" /><path d="M-8 -1H0M-2 -1H6" stroke="#1d2342" strokeWidth="4" />
+    <path d="M-6 -26V-42C-6 -50 8 -50 8 -42V-26Z" fill={shirt} /><path d="M3 -44L1 -30L-7 -28" stroke={shirt} strokeWidth="6" strokeLinejoin="round" /><circle cx="-8" cy="-28" r="2.9" fill={skin} />
+    <path d="M1 -48V-52" stroke={skin} strokeWidth="5" /><circle cx="0" cy="-60" r="9" fill={skin} /><path d="M-9 -63C-9 -74 11 -74 10 -60C9 -54 7 -52 5 -52C6 -58 2 -64 -9 -63Z" fill={hair} /><circle cx="-5" cy="-60" r="1.1" fill="#33203a" />
+  </g>
+)
+const workbench = <g><path d="M246 392H330V400H246ZM254 400V420M322 400V420M254 411H322" stroke="#6d4630" strokeWidth="5" fill="#8a5a3c" /><path d="M250 392V376M250 376L262 368" fill="none" stroke="#1d2342" strokeWidth="3" /><path d="M258 372L270 366L266 360Z" fill="#c8483d" /></g>
+const laptop = <g><rect x="278" y="362" width="38" height="26" rx="2" fill="#1d2342" /><rect x="281" y="365" width="32" height="20" fill="#6fd6c5" /><path d="M272 388H322L318 392H276Z" fill="#d8dcec" /></g>
+
 /** Une baie : une armoire de serveurs, de 46 de large. */
 const Bay = ({ x, live }: { x: number; live?: boolean }) => (
   <g transform={`translate(${x} 286)`}>
@@ -172,7 +187,7 @@ const screens = (
     {[126, 138, 150, 162, 174, 186].map((y, i) => <g key={y}><circle cx="179" cy={y} r="2.5" fill={i === 1 ? '#ff8a73' : '#6fd6c5'} /><path d={`M186 ${y}h${[26, 28, 18, 24, 28, 14][i]}`} stroke="#7a86c4" strokeWidth="3" /></g>)}
   </g>
 )
-const ART: Record<KindId, ReactNode> = { bureau: desk, imprimante: printer, serveur: rack, baies: bays, switch: hub, coeur: core, router: box, parefeu: firewall, intrus: null, ecrans: screens, borne: access, camera: cam, phare: null }
+const ART: Record<KindId, ReactNode> = { bureau: desk, imprimante: printer, serveur: rack, baies: bays, switch: hub, coeur: core, router: box, parefeu: firewall, etabli: workbench, intrus: null, ecrans: screens, borne: access, camera: cam, phare: null }
 
 /** Des fenêtres hautes : les écrans et les têtes passent dessous. */
 const windows = (xs: number[], pane = '#6b5a8e') => <path d={xs.map((x) => `M${x} 112h40v34h-40zM${x + 44} 112h40v34h-40z`).join('')} fill={pane} />
@@ -236,15 +251,20 @@ export const Place = ({ id }: { id: SiteId }) => (
   </g>
 )
 
-/** Les câbles, et l'appareil branché sans permission. */
-export const Network = ({ site, intruder }: { site: Site; intruder: boolean }) => (
+/** Les câbles, et les appareils de passage : le PC d'un client avec lui, ou un boîtier branché sans permission. */
+export const Network = ({ site, guests }: { site: Site; guests: string[] }) => {
+  const client = guests.find((id) => slot(id) === 'etabli')
+  const intruder = guests.includes('intrus')
+  return (
   <g>
-    <g className="cables">{Object.entries(site.cables).map(([id, p]) => (intruder || !id.startsWith('intrus')) && <path key={id} className={/camera|phare/.test(id) ? 'outside' : undefined} d={line(p)} />)}</g>
+    <g className="cables">{Object.entries(site.cables).map(([id, p]) => (intruder || !id.startsWith('intrus')) && (client || !id.startsWith('etabli')) && <path key={id} className={/camera|phare/.test(id) ? 'outside' : undefined} d={line(p)} />)}</g>
     {intruder && site.places.intrus && <g><rect x="500" y="394" width="40" height="22" rx="2" fill="#1d2342" /><rect x="504" y="398" width="32" height="14" fill="#ff8a73" /><path d="M492 416H548L544 422H496Z" fill="#d8dcec" /></g>}
+    {client && site.places.etabli && <g>{laptop}<Standing {...(TEAM[client.slice(3)] ?? TEAM.accueil!)} /></g>}
   </g>
-)
+  )
+}
 
-export function Scene({ trip, intruder, place, children }: { trip: Trip | null; intruder: boolean; place: SiteId; children: ReactNode }) {
+export function Scene({ trip, guests, place, children }: { trip: Trip | null; guests: string[]; place: SiteId; children: ReactNode }) {
   const site = SITES[place]
   const [, , w, h] = site.box
   const me = site.places.poste!
@@ -255,7 +275,7 @@ export function Scene({ trip, intruder, place, children }: { trip: Trip | null; 
           {backdrop}
           <Place id={place} />
           <g transform={`translate(${me.dx} ${me.dy})`}><Sitting {...ME} /></g>
-          <Network site={site} intruder={intruder} />
+          <Network site={site} guests={guests} />
           {trip && <Packet key={trip.id} trip={trip} site={site} />}
         </svg>
         {children}

@@ -24,19 +24,22 @@ npm run e2e      # joue la mission dans un navigateur (Playwright requis)
 - `src/engine/shell` : le terminal (disque, droits, pipes, commandes) ; tout est simulé, rien ne sort du navigateur
 - `src/sites` : les sites du web du jeu
 - `src/missions` : une mission = un fichier de données
-- `src/ui` : le monde où l'on marche, le plan, le ticket
+- `src/ui` : les lieux où l'on marche, le plan, le ticket
 - `src/ui/desktop` : le bureau d'un ordinateur et ses fenêtres
 
 ## Campagne
 
-| Chapitre | Niveaux | Fichier |
-| --- | --- | --- |
-| Le réseau | 13 | `reseau.ts` et les premières missions |
-| Les accès | 9 | `acces.ts` |
-| Les barrières | 9 | `barrieres.ts` |
-| La surveillance | 11 | `surveillance.ts` |
-| L'attaque | 1 | `porte-b.ts` |
-| L'enquête | 9 | `enquete.ts`, `enquete-mail.ts` |
+| Chapitre | Lieu | Niveaux | Fichier |
+| --- | --- | --- | --- |
+| Le support | petit bureau | 11 | `support.ts`, `premier-jour.ts`, `reseau.ts` |
+| Le réseau | petit bureau | 10 | `reseau.ts` et les premières missions |
+| Les accès | trois étages | 9 | `acces.ts` |
+| Les barrières | trois étages | 9 | `barrieres.ts` |
+| La surveillance | siège | 11 | `surveillance.ts` |
+| L'attaque | siège | 1 | `porte-b.ts` |
+| L'enquête | siège | 9 | `enquete.ts`, `enquete-mail.ts` |
+
+Les lieux sont dessinés à partir de `src/ui/places.ts` (positions) et `src/missions/company.ts` (appareils). Un test vérifie qu'aucun niveau n'attend une commande jamais montrée avant.
 
 L'ordre est dans `src/missions/index.ts`. Un niveau s'écrit avec trois sortes d'étapes (`act`, `find`, `pick`, dans `level.ts`), et `logs.ts` fabrique ses journaux. Les tests jouent chaque niveau avec 25 parties différentes, et `node e2e/niveaux.mjs [id…]` le rejoue dans un navigateur.
 

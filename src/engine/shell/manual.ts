@@ -6,6 +6,8 @@ export const MANUAL: Record<string, Page> = {
   cd: page('Dossiers', 'Change de dossier. Seul, il ramène chez toi ; « .. » remonte d’un cran.', 'cd Documents'),
   pwd: page('Dossiers', 'Affiche le dossier où tu es.', 'pwd'),
   mkdir: page('Dossiers', 'Crée un dossier. -p crée aussi ceux qui manquent sur le chemin.', 'mkdir -p projets/reseau'),
+  df: page('Dossiers', 'Montre la place prise et la place libre du disque. -h l’écrit en G et en M.', 'df -h'),
+  du: page('Dossiers', 'Pèse un dossier. -s donne un seul total, -h l’écrit en G et en M.', 'du -sh Images'),
   find: page('Dossiers', 'Cherche des fichiers dans un dossier et ses sous-dossiers.', 'find /var/log -name "*.log"'),
   touch: page('Fichiers', 'Crée un fichier vide.', 'touch essai.txt'),
   cp: page('Fichiers', 'Copie un fichier. -r copie un dossier entier.', 'cp notes.txt copie.txt'),

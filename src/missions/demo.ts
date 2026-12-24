@@ -6,7 +6,7 @@ import type { Machine } from '../engine/machine'
 import type { Board, World } from '../engine/mission'
 import { loaded } from '../engine/host'
 import { shell } from '../engine/shell'
-import type { Route } from '../engine/network'
+import { isClientPc, type Route } from '../engine/network'
 
 /** Un geste d'Inès, et la seule phrase qui l'explique. Tout est vraiment exécuté : rien n'est une image. */
 export type Beat = {
@@ -61,7 +61,7 @@ export type Frame = {
 /** Allume les ordinateurs d'une partie ou d'une démonstration, chacun avec son disque préparé. */
 export function boot({ setup }: Pick<Demo, 'setup'>, world: World, hosts: Record<string, Machine> = {}, ids = ['poste', 'serveur']) {
   world.net.hosts = hosts
-  for (const id of ids) {
+  for (const id of [...ids, ...world.net.devices.map((d) => d.id).filter(isClientPc)]) {
     if (hosts[id] || !world.net.devices.some((d) => d.id === id)) continue
     const m = (hosts[id] = shell.create(world.net, id))
     setup?.(m, world)

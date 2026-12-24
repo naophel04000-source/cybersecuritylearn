@@ -21,6 +21,8 @@ const goal = (text) => page.locator('h1', { hasText: text }).waitFor({ timeout: 
 const log = () => page.locator('.log').innerText()
 const label = async (value) => { await page.fill('#ip', value); await page.press('#ip', 'Enter') }
 
+await shot('0-chapitre')
+await page.getByRole('button', { name: 'Commencer', exact: true }).click()
 await page.getByRole('button', { name: 'Passer', exact: true }).click()
 await goal('Tape ip a')
 await shot('0-arrivee')

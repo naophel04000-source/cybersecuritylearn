@@ -200,7 +200,8 @@ export const nomPerdu: Mission = {
   setup: badDns,
   steps: [
     act({
-      say: 'La météo du port ne s’ouvre plus. Pourtant, le site est en ligne.',
+      who: 'Timo',
+      say: 'La météo du port ne s’ouvre plus. Sur mon téléphone, elle marche !',
       goal: 'Demande la page avec `curl http://meteo.example` et lis l’erreur.',
       hints: ['curl est un navigateur sans image.', 'L’erreur parle du nom, pas du site.', 'Tape `curl http://meteo.example`.'],
       solve: () => ['curl http://meteo.example'],

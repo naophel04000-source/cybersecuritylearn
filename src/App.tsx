@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { isClientPc } from './engine/network'
 import { isDone, reward, start, submit, takeHint, type Answer, type Progress } from './engine/mission'
 import type { Response } from './engine/http'
 import type { Machine } from './engine/machine'
 import { shell } from './engine/shell'
-import { CHAPTERS, MISSIONS, siteOf } from './missions'
+import { CHAPTERS, chapterOf, MISSIONS } from './missions'
 import { EXTRAS } from './missions/company'
 import { boot } from './missions/demo'
 import { noise } from './sites/amarre'
 import { load, loadMachines, store, storeMachines } from './save'
 import { Demo } from './ui/Demo'
-import { Scene, spotStyle, TRIP_MS, type Trip } from './ui/Scene'
+import { guestsOf, Scene, spotStyle, TRIP_MS, type Trip } from './ui/Scene'
 import { Board, type Pins } from './ui/desktop/Board'
 import { Desktop, type Entry } from './ui/desktop/Desktop'
 import { Levels } from './ui/Levels'
@@ -36,7 +37,8 @@ const NO_PINS: Pins = { cards: [], links: {} }
 export function App() {
   const [index, setIndex] = useState(() => Math.max(0, MISSIONS.findIndex((m) => m.id === saved.mission)))
   const mission = MISSIONS[index]!
-  const site = siteOf(mission.id)
+  const chapter = chapterOf(mission.id)
+  const { site } = chapter
   const [progress, setProgress] = useState<Progress>(() => (valid(saved.progress) ? { ...saved.progress!, step: Math.min(saved.progress!.step, mission.steps.length) } : start(newSeed())))
   const [best, setBest] = useState<Record<string, number>>(saved.best ?? {})
   const machines = useRef<Record<string, Machine>>(null)
@@ -70,7 +72,10 @@ export function App() {
   /** La démonstration la plus proche de l'étape. Celle du début s'ouvre d'elle-même ; les autres laissent d'abord savourer la réussite. */
   const demo = done ? undefined : mission.demos?.findLast((d) => d.step <= progress.step)
   const demoKey = `${mission.id}:${demo?.step}`
-  const showing = !!demo && (watching || (progress.step === 0 && !watched.includes(demoKey)))
+  /** Un nouveau chapitre se découvre d'abord debout, dans son décor. */
+  const introKey = `${mission.id}:chapitre`
+  const arriving = chapter.missions[0]!.id === mission.id && !progress.step && !best[mission.id] && !watched.includes(introKey)
+  const showing = !!demo && !arriving && (watching || (progress.step === 0 && !watched.includes(demoKey)))
 
   useEffect(() => store({ mission: mission.id, progress, best, zoom, pins, demos: watched }), [mission, progress, best, zoom, pins, watched])
   useEffect(() => {
@@ -103,7 +108,7 @@ export function App() {
   useEffect(() => { latest.current = answer })
 
   function use(id: string) {
-    if (id !== 'poste' && id !== 'serveur') {
+    if (id !== 'poste' && id !== 'serveur' && !isClientPc(id)) {
       setLooking(id)
       return answer(step?.single && step.choices?.includes(id) ? { kind: 'select', devices: [id] } : { kind: 'look', device: id })
     }
@@ -191,7 +196,7 @@ export function App() {
     setMap(false)
     setLogs({})
     // Dans un nouveau lieu, on commence debout : on le découvre en marchant jusqu'à son poste.
-    if (seat !== 'poste' || siteOf(MISSIONS[next]!.id) !== site) setSeat(null)
+    if (seat !== 'poste' || chapterOf(MISSIONS[next]!.id).site !== site) setSeat(null)
     setLooking(null)
     setEditing(null)
     setPins(NO_PINS)
@@ -211,8 +216,8 @@ export function App() {
   const machine = seat && (machines.current[seat] ??= boot(mission, world, machines.current, [seat])[seat]!)
   /** Assis là où l'étape se joue, ou connecté dessus par ssh. */
   const there = !step?.seat || seat === step.seat || (!!machine && shell.current(machine).device === step.seat)
-  const away = step?.visit ? null : step?.seat && !there ? (step.seat as 'poste' | 'serveur') : seat ? null : 'poste'
-  const intruder = world.net.devices.some((d) => d.id === 'intrus')
+  const away = step?.visit ? null : step?.seat && !there ? step.seat : seat ? null : 'poste'
+  const guests = guestsOf(world.net)
   /** Reste affiché au bilan : on relit ses preuves avec la solution sous les yeux. */
   const file = mission.steps.find((s) => s.board)?.board
   const clues = file ? [...file.head.flatMap(([, parts]) => parts), ...file.body.flat()].flatMap((p) => (typeof p === 'string' ? [] : [p.id])) : []
@@ -220,7 +225,7 @@ export function App() {
   const sticker = world.net.devices.find((d) => d.id === looking)?.nics[0]?.mac
 
   const plan = (
-      <Scene trip={trip} intruder={intruder} place={site}>
+      <Scene trip={trip} guests={guests} place={site}>
         {places.map(({ id, name, ip }) => {
           const style = spotStyle(site, id)
           if (!style) return null
@@ -250,7 +255,7 @@ export function App() {
       </header>
 
       <div className="view">
-        <World key={site} place={site} devices={places} intruder={intruder} paused={!!seat} goto={done ? undefined : step?.visit ?? step?.seat ?? 'poste'} onUse={use} />
+        <World key={site} place={site} devices={places} guests={guests} paused={!!seat} goto={done ? undefined : step?.visit ?? step?.seat ?? 'poste'} onUse={use} />
         {machine && (
           <Desktop
             key={`${progress.seed}${machine.device}`} machine={machine} shell={shell} net={world.net} plan={plan} busy={busy}
@@ -272,7 +277,12 @@ export function App() {
         </section>
       )}
 
-      {done ? (
+      {arriving ? (
+        <section className="ticket" aria-label="Nouveau chapitre">
+          <div className="brief"><p className="say">Chapitre {CHAPTERS.indexOf(chapter) + 1}</p><h1>{chapter.title}</h1><p className="say">{chapter.intro}</p></div>
+          <div className="reply"><div className="actions"><button type="button" className="main" onClick={() => setWatched([...watched, introKey])}>Commencer</button></div></div>
+        </section>
+      ) : done ? (
         <section className="ticket" aria-label="Bilan">
           <div className="brief"><h1>{mission.boss ? 'Défi réussi' : 'Mission réussie'} : +{reward(mission, progress)} XP</h1>
           <dl>{mission.recap.map((r) => <div key={r.term}><dt>{r.term}</dt><dd>{r.text}</dd></div>)}</dl>
@@ -282,7 +292,7 @@ export function App() {
         </div>
         </section>
       ) : (
-        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={away} onGo={go} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? there && !!seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} onAnswer={(value) => answer({ kind: 'text', value })} />
+        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={away && (away === 'poste' ? 'à ton poste' : `au ${world.net.devices.find((d) => d.id === away)!.name.replace(/^S/, 's')}`)} onGo={go} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? there && !!seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} onAnswer={(value) => answer({ kind: 'text', value })} />
       )}
     </main>
     {map && !showing && <Levels chapters={CHAPTERS} best={best} current={mission.id} onPlay={(id) => play(MISSIONS.findIndex((m) => m.id === id))} onClose={() => setMap(false)} />}

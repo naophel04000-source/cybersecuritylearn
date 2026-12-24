@@ -16,6 +16,7 @@ const accountOf = (m: Machine, name: string) => accountsOf(m).find((a) => a.name
 const PAY = '/srv/partage/salaires.csv'
 const shared = onServer((m) => {
   user(m, 'lea', 1001)
+  user(m, 'nina', 1002)
   put(m, PAY, 'nom;salaire\nlea;2140\nnina;2210\n')
   put(m, '/srv/partage/planning.txt', 'Lundi : grue 1 en révision\nMardi : arrivée du cargo\n')
 })
@@ -29,7 +30,7 @@ export const droits: Mission = {
   steps: [
     find({
       seat: 'serveur',
-      say: 'Léa connaît le salaire de Nina. Le fichier est sur le serveur, dans `/srv/partage`.',
+      say: 'Nina connaît le salaire de Léa. Le fichier est sur le serveur, dans `/srv/partage`.',
       goal: 'Affiche les droits avec `ls -l /srv/partage`. Quels sont ceux de salaires.csv ?',
       hints: ['Ils sont au début de la ligne.', 'Dix caractères : un tiret, puis trois groupes de trois.', 'Tape `ls -l /srv/partage` : c’est -rw-r--r--.'],
       solve: () => ['ls -l /srv/partage'],
@@ -59,10 +60,10 @@ export const droits: Mission = {
     act({
       seat: 'serveur',
       say: 'Vérifie toujours avec les yeux d’un autre. `sudo -u` agit à sa place.',
-      goal: 'Essaie de lire le fichier comme Léa : `sudo -u lea cat /srv/partage/salaires.csv`.',
-      hints: ['Tu dois te faire refuser l’accès.', 'Recopie toute la commande, avec le chemin.', 'Tape `sudo -u lea cat /srv/partage/salaires.csv`.'],
-      solve: () => [`sudo -u lea cat ${PAY}`],
-      done: (a) => (/sudo -u lea/.test(a.cmd) && shown(a, 'Permission non accordée') ? null : ''),
+      goal: 'Essaie de lire le fichier comme Nina : `sudo -u nina cat /srv/partage/salaires.csv`.',
+      hints: ['Tu dois te faire refuser l’accès.', 'Recopie toute la commande, avec le chemin.', 'Tape `sudo -u nina cat /srv/partage/salaires.csv`.'],
+      solve: () => [`sudo -u nina cat ${PAY}`],
+      done: (a) => (/sudo -u nina/.test(a.cmd) && shown(a, 'Permission non accordée') ? null : ''),
     }),
     find({
       seat: 'serveur',
@@ -165,12 +166,12 @@ export const proprietaire: Mission = {
 
 const people = onServer((m) => {
   user(m, 'lea', 1001)
-  user(m, 'marco', 1002)
+  user(m, 'hugo', 1002)
   user(m, 'nina', 1003)
   user(m, 'support', 0)
-  setPassword(m, 'marco', 'Marco-au-quai-9')
+  setPassword(m, 'hugo', 'Hugo-au-quai-9')
   setPassword(m, 'support', 'x9!support')
-  put(m, '/home/admin/equipe.txt', 'Équipe au 12 janvier\nadmin (Inès)\nlea (compta)\nnina (quai)\n')
+  put(m, '/home/admin/equipe.txt', 'Équipe au 12 janvier\nadmin (Inès)\nlea (compta)\nnina (quai)\nTimo, Oda, Marc : pas de compte ici\n')
 })
 export const compteDeTrop: Mission = {
   id: 'compte-de-trop',
@@ -184,18 +185,18 @@ export const compteDeTrop: Mission = {
       seat: 'serveur',
       say: 'Quelqu’un est parti, mais son compte est resté. `equipe.txt` liste ceux qui restent.',
       goal: 'Quelle personne de `/etc/passwd` n’est plus dans l’équipe ?',
-      hints: ['Affiche les deux fichiers avec cat, puis compare.', 'Les personnes ont un numéro à partir de 1000.', 'Tape `cat equipe.txt /etc/passwd` : marco n’est plus dans l’équipe.'],
+      hints: ['Affiche les deux fichiers avec cat, puis compare.', 'Les personnes ont un numéro à partir de 1000.', 'Tape `cat equipe.txt /etc/passwd` : hugo n’est plus dans l’équipe.'],
       solve: () => ['cat equipe.txt /etc/passwd'],
-      value: () => 'marco',
+      value: () => 'hugo',
       wrong: (v) => (v === 'support' ? 'Bien vu, on y revient tout de suite. Cherche d’abord une personne : numéro 1000 ou plus.' : 'Compare les noms numérotés à partir de 1000 avec ceux de equipe.txt.'),
     }),
     act({
       seat: 'serveur',
       say: 'Un compte oublié est une porte que personne ne surveille. Verrouille d’abord, supprime plus tard.',
-      goal: 'Verrouille le compte de Marco avec `sudo passwd -l`.',
-      hints: ['l pour lock. Ses fichiers restent intacts.', 'Il manque son nom à la fin.', 'Tape `sudo passwd -l marco`.'],
-      solve: () => ['sudo passwd -l marco'],
-      done: (_, w) => (accountOf(server(w), 'marco')?.hash.startsWith('$') ? '' : null),
+      goal: 'Verrouille le compte de Hugo avec `sudo passwd -l`.',
+      hints: ['l pour lock. Ses fichiers restent intacts.', 'Il manque son nom à la fin.', 'Tape `sudo passwd -l hugo`.'],
+      solve: () => ['sudo passwd -l hugo'],
+      done: (_, w) => (accountOf(server(w), 'hugo')?.hash.startsWith('$') ? '' : null),
     }),
     find({
       seat: 'serveur',
@@ -570,25 +571,25 @@ export const fermerSsh: Mission = {
 
 const SCRIPT = '/usr/local/bin/sauvegarde.sh'
 const KEYS = '/home/admin/.ssh/authorized_keys'
-const MARCO = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMarcoMarcoMarcoMarcoMarcoMarcoMarcoMarco marco@portable'
+const HUGO = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHugoHugoHugoHugoHugoHugoHugoHugo hugo@portable'
 const leaving: Setup = (m, w) => {
   withKey(m, w)
   if (m.device !== 'serveur') return
   user(m, 'lea', 1001)
-  user(m, 'marco', 1002)
-  setPassword(m, 'marco', 'Marco-au-quai-9')
-  put(m, KEYS, `${readRoot(m, KEYS)}${MARCO}\n`, 'admin', 0o600)
-  put(m, SCRIPT, '#!/bin/sh\n# Lancé chaque nuit par root\ncp -r /srv /mnt/coffre\n', 'marco', 0o755)
+  user(m, 'hugo', 1002)
+  setPassword(m, 'hugo', 'Hugo-au-quai-9')
+  put(m, KEYS, `${readRoot(m, KEYS)}${HUGO}\n`, 'admin', 0o600)
+  put(m, SCRIPT, '#!/bin/sh\n# Lancé chaque nuit par root\ncp -r /srv /mnt/coffre\n', 'hugo', 0o755)
 }
-/** Marco essaie d'entrer, puis d'agir. Renvoie la première porte qui lui reste. */
+/** Hugo essaie d'entrer, puis d'agir. Renvoie la première porte qui lui reste. */
 function comeback(m: Machine): string | null {
   const text = readRoot(m, KEYS)
-  if (accountOf(m, 'marco')?.hash.startsWith('$')) return 'Marco entre : son compte et son mot de passe marchent toujours.'
-  if (text.includes('marco@portable')) return 'Marco entre comme admin ! Sa clé est encore dans `/home/admin/.ssh/authorized_keys`.'
-  if (!text.includes('tech@quai9')) return 'Marco est dehors, mais toi aussi : ta clé a disparu de `authorized_keys`.'
-  if (!has(m, SCRIPT)) return 'Marco est dehors, mais les sauvegardes sont mortes avec leur script. Rejoue le niveau.'
+  if (accountOf(m, 'hugo')?.hash.startsWith('$')) return 'Hugo entre : son compte et son mot de passe marchent toujours.'
+  if (text.includes('hugo@portable')) return 'Hugo entre comme admin ! Sa clé est encore dans `/home/admin/.ssh/authorized_keys`.'
+  if (!text.includes('tech@quai9')) return 'Hugo est dehors, mais toi aussi : ta clé a disparu de `authorized_keys`.'
+  if (!has(m, SCRIPT)) return 'Hugo est dehors, mais les sauvegardes sont mortes avec leur script. Rejoue le niveau.'
   const { owner, mode } = get(m, 'root', SCRIPT)
-  if (owner === 'marco' || mode & 0o2) return 'Marco n’entre plus, mais il a piégé `/usr/local/bin/sauvegarde.sh` avant : root le lance chaque nuit.'
+  if (owner === 'hugo' || mode & 0o2) return 'Hugo n’entre plus, mais il a piégé `/usr/local/bin/sauvegarde.sh` avant : root le lance chaque nuit.'
   return null
 }
 export const ancienCollegue: Mission = {
@@ -602,19 +603,19 @@ export const ancienCollegue: Mission = {
   steps: [
     {
       seat: 'serveur',
-      say: 'Défi. Marco est parti fâché. Il administrait ce serveur et s’est gardé trois portes.',
+      say: 'Défi. Hugo est parti fâché. Il administrait ce serveur et s’est gardé trois portes.',
       goal: 'Ferme-les toutes, puis simule son retour.',
       hints: [
         'Cherche son nom partout : comptes, clés SSH, et propriétaires de fichiers.',
         '`ls -l /usr/local/bin` et `cat ~/.ssh/authorized_keys` montrent les deux portes les moins visibles.',
-        '`sudo passwd -l marco`, sa ligne retirée de authorized_keys, puis `sudo chown root /usr/local/bin/sauvegarde.sh`.',
+        '`sudo passwd -l hugo`, sa ligne retirée de authorized_keys, puis `sudo chown root /usr/local/bin/sauvegarde.sh`.',
       ],
       expects: 'disk',
-      action: 'Simuler le retour de Marco',
+      action: 'Simuler le retour de Hugo',
       miss: 10,
       check: (a) => (a.kind === 'disk' ? comeback(a.server) : null),
       solution: (w) => ({ kind: 'disk', server: server(w) }),
-      solve: () => ['sudo passwd -l marco', 'nano .ssh/authorized_keys', { path: KEYS, edit: (t) => t.replace(`${MARCO}\n`, '') }, `sudo chown root ${SCRIPT}`],
+      solve: () => ['sudo passwd -l hugo', 'nano .ssh/authorized_keys', { path: KEYS, edit: (t) => t.replace(`${HUGO}\n`, '') }, `sudo chown root ${SCRIPT}`],
     },
     pick({
       say: 'Trois portes, trois endroits. Changer un seul mot de passe n’aurait servi à rien.',
@@ -634,6 +635,6 @@ export const ancienCollegue: Mission = {
     { say: 'Ensuite les clés SSH : chaque ligne ouvre ce compte, sans mot de passe.', cmd: 'cat .ssh/authorized_keys', mark: 'tech@quai9' },
     { say: 'Enfin les fichiers à son nom. `find -user` les retrouve.', cmd: 'sudo find /srv /usr/local -user hugo', mark: '/srv/stage/rapport.txt' },
     { say: 'Un simple rapport : rien de grave. Un programme lancé par root, ce serait autre chose.', front: 'terminal' },
-    { say: 'Je le rends à admin. Pour Marco, à toi de tout trouver.', cmd: 'sudo chown admin /srv/stage/rapport.txt', table: [['Où chercher', 'Avec'], ['comptes', '/etc/passwd'], ['clés', 'authorized_keys'], ['fichiers', 'find -user']] },
+    { say: 'Je le rends à admin. Pour Hugo, à toi de tout trouver.', cmd: 'sudo chown admin /srv/stage/rapport.txt', table: [['Où chercher', 'Avec'], ['comptes', '/etc/passwd'], ['clés', 'authorized_keys'], ['fichiers', 'find -user']] },
   ], { seat: 'serveur', setup: (m, w) => { withKey(m, w); if (m.device === 'serveur') { user(m, 'hugo', 1004); put(m, '/srv/stage/rapport.txt', 'Rapport de stage\n', 'hugo') } } })],
 }
