@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { shell } from '../engine/shell'
+import type { SiteId } from '../missions/company'
 import { frame, frontOf, type Demo as Script } from '../missions/demo'
 import { Board } from './desktop/Board'
 import { Desktop } from './desktop/Desktop'
@@ -10,10 +11,10 @@ import { GLOSSARY } from '../glossary'
 const none = () => {}
 /** Sans animation demandée au système, la commande apparaît d'un coup. */
 const typedAtStart = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? Infinity : 0)
-type Props = { demo: Script; title: string; onEnd: () => void }
+type Props = { demo: Script; place: SiteId; title: string; onEnd: () => void }
 
 /** Inès fait la démonstration sur un vrai poste, au rythme du joueur. Lui ne touche à rien : son tour vient après. */
-export function Demo({ demo, title, onEnd }: Props) {
+export function Demo({ demo, place, title, onEnd }: Props) {
   const [at, setAt] = useState(0)
   const f = useMemo(() => frame(demo, at), [demo, at])
   const { beat, world, machine } = f
@@ -39,10 +40,11 @@ export function Demo({ demo, title, onEnd }: Props) {
 
   const trip = useMemo(() => (f.trip && !typing ? { id: Date.now(), path: f.trip.path, ok: f.trip.ok } : null), [f, typing])
   const plan = (
-    <Scene trip={trip} intruder={world.net.devices.some((d) => d.id === 'intrus')}>
-      {[...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }].map(({ id, name, ip }) => (
-        <div key={id} className="tag" data-hot={beat.spot === id || undefined} style={spotStyle(id)}><span>{name}</span>{ip && <b>{beat.hidden?.includes(id) ? '?' : ip}</b>}</div>
-      ))}
+    <Scene trip={trip} intruder={world.net.devices.some((d) => d.id === 'intrus')} place={place}>
+      {[...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }].map(({ id, name, ip }) => {
+        const style = spotStyle(place, id)
+        return style && <div key={id} className="tag" data-hot={beat.spot === id || undefined} style={style}><span>{name}</span>{ip && <b>{beat.hidden?.includes(id) ? '?' : ip}</b>}</div>
+      })}
     </Scene>
   )
 

@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { backdrop, building, devices as furniture, H, Network, W } from './Scene'
-import { distance, floor, onStairs, route, STANDS, START, toward, type Point } from './walk'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import type { SiteId } from '../missions/company'
+import { SITES, type Point } from './places'
+import { backdrop, Cabin, Network, percent, Place } from './Scene'
+import { walker } from './walk'
 import './World.css'
 
 type Props = {
+  place: SiteId
   devices: { id: string; name: string }[]
   intruder: boolean
   paused: boolean
@@ -11,15 +14,9 @@ type Props = {
   onUse: (device: string) => void
 }
 
-/** Zone cliquable de chaque appareil : x, y, largeur, hauteur. */
-const BOXES: Record<string, [number, number, number, number]> = {
-  poste: [186, 166, 112, 80], imprimante: [558, 168, 84, 78], serveur: [140, 326, 64, 94], switch: [360, 322, 80, 46],
-  router: [604, 312, 74, 54], intrus: [486, 386, 68, 40], camera: [844, 212, 72, 54], phare: [1030, 124, 120, 306],
-}
 const KEYS: Record<string, 'left' | 'right' | 'up' | 'down'> = {
   arrowleft: 'left', q: 'left', arrowright: 'right', d: 'right', arrowup: 'up', z: 'up', arrowdown: 'down', s: 'down',
 }
-const percent = (value: number, of: number) => `${(value / of) * 100}%`
 
 /** Angles en degrés, positifs vers l'avant : cuisse, genou, bras, coude (devant puis derrière), buste, tête. */
 type Pose = number[]
@@ -81,7 +78,7 @@ const body = (
 const underground = (
   <g>
     <path d="M-2000 486C-900 474 -200 500 300 488S800 500 985 484V1400H-2000Z" fill="#241f3e" /><path d="M-2000 566C-900 584 -100 552 420 570S900 556 985 568V1400H-2000Z" fill="#1e1a35" />
-    <path d="M110 438v92M330 438v92M540 438v92M750 438v92" stroke="#3b3459" strokeWidth="16" />
+    <path d="M-740 438v92M-530 438v92M-320 438v92M-110 438v92M110 438v92M330 438v92M540 438v92M750 438v92" stroke="#3b3459" strokeWidth="16" />
     <g fill="#312b4f"><path d="M150 516h34l8 12-10 12h-30l-10-12zM420 604h26l7 10-9 10h-24l-7-10zM720 520h22l7 9-8 10h-22l-6-10zM-140 540h40l8 14-12 12h-34l-10-13zM560 536h16l5 7-6 7h-15l-5-7z" /></g>
     <path d="M985 438V1400H963V438Z" fill="#453a63" /><path d="M958 430H992V446H958Z" fill="#6b5a83" /><path d="M986 462h9v34h-9zM986 520h9v34h-9z" fill="#1d2342" />
     <path d="M995 520H4000V1400H995Z" fill="#20406a" opacity=".7" />
@@ -89,11 +86,16 @@ const underground = (
   </g>
 )
 
-export function World({ devices, intruder, paused, goto, onUse }: Props) {
+export function World({ place, devices, intruder, paused, goto, onUse }: Props) {
+  const site = SITES[place]
+  const [x0, y0, w0, h0] = site.box
+  const { floor, route, distance, toward, between } = useMemo(() => walker(site), [site])
+  const lift = site.shafts[0]![0] === site.shafts[0]![1]
   const root = useRef<HTMLDivElement>(null)
   const map = useRef<HTMLDivElement>(null)
   const person = useRef<SVGGElement>(null)
   const ring = useRef<SVGEllipseElement>(null)
+  const cabin = useRef<SVGGElement>(null)
   const [near, setNear] = useState<string>()
   const live = useRef({ devices, paused, onUse })
   useEffect(() => { live.current = { devices, paused, onUse } })
@@ -102,14 +104,14 @@ export function World({ devices, intruder, paused, goto, onUse }: Props) {
   useEffect(() => {
     const el = root.current!
     const plan = map.current!
-    const walker = person.current!
-    const shadow = walker.firstElementChild!
-    const rig = walker.querySelector<SVGGElement>('[data-body]')!
-    const joints = [...walker.querySelectorAll<SVGGElement>('[data-joint]')]
+    const figure = person.current!
+    const shadow = figure.firstElementChild!
+    const rig = figure.querySelector<SVGGElement>('[data-body]')!
+    const joints = [...figure.querySelectorAll<SVGGElement>('[data-joint]')]
     const bases = joints.map((j) => j.getAttribute('transform') ?? '')
     const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
-    let at: Point = START
+    let at: Point = site.start
     let path: Point[] = []
     let goal: string | undefined
     let wait = 0
@@ -127,24 +129,28 @@ export function World({ devices, intruder, paused, goto, onUse }: Props) {
     let held = ''
     let close: string | undefined
 
+    const [left, , right] = site.view
+    const span = right - left
+
     /** Le quai reste au-dessus du ticket ; sur un écran en hauteur, la vue suit le personnage. */
     function fit() {
       const { clientWidth: w, clientHeight: h } = el
-      const reserve = Math.min(245, h * 0.4)
-      const tall = (h - reserve) / 385
-      follow = w / 1140 < tall * 0.5
-      scale = follow ? Math.min(tall, 1.3) : Math.min(w / 1140, tall)
-      const top = h - reserve - (h - reserve - 385 * scale) * 0.25 - 445 * scale
-      plan.style.width = `${W * scale}px`
-      plan.style.top = `${top}px`
+      const reserve = h > w ? h * 0.5 : Math.min(245, h * 0.4)
+      const height = 445 - site.view[1]
+      const tall = (h - reserve) / height
+      follow = w / span < tall * 0.5
+      scale = follow ? Math.min(tall, 1.3) : Math.min(w / span, tall)
+      const ground = h - reserve - (h - reserve - height * scale) * 0.25 - 445 * scale
+      plan.style.width = `${w0 * scale}px`
+      plan.style.top = `${ground + y0 * scale}px`
       camera = aim()
       look()
     }
     function aim() {
       const view = el.clientWidth / scale
-      return view > 1140 ? 610 - view / 2 : Math.min(1180 - view, Math.max(40, at.x - view / 2))
+      return view > span ? (left + right - view) / 2 : Math.min(right - view, Math.max(left, at.x - view / 2))
     }
-    const look = () => { plan.style.transform = `translateX(${-camera * scale}px)` }
+    const look = () => { plan.style.transform = `translateX(${(x0 - camera) * scale}px)` }
 
     function draw(now: number) {
       const breath = calm.matches ? 0 : Math.sin(now / 900)
@@ -152,8 +158,9 @@ export function World({ devices, intruder, paused, goto, onUse }: Props) {
       const hip = -Math.max(footY(a1, k1), footY(a2, k2))
       const turns = [lean, b2 + breath, e2, a2, -k2, a1, -k1, lean, head + breath * 0.8, b1 - breath, e1]
       joints.forEach((j, i) => j.setAttribute('transform', `${i === 8 ? 'translate(0 -20)' : i === 2 || i === 10 ? 'translate(0 9)' : i === 4 || i === 6 ? 'translate(0 13.5)' : bases[i]} rotate(${i === 0 || i === 7 || i === 8 ? turns[i] : -turns[i]!})`))
-      walker.setAttribute('transform', `translate(${at.x} ${at.y})`)
-      shadow.setAttribute('visibility', onStairs(at) ? 'hidden' : 'visible')
+      figure.setAttribute('transform', `translate(${at.x} ${at.y})`)
+      shadow.setAttribute('visibility', between(at) ? 'hidden' : 'visible')
+      cabin.current?.setAttribute('transform', `translate(0 ${Math.min(420, at.y)})`)
       rig.setAttribute('transform', `scale(${turn} 1) translate(0 ${hip + (seated ? 0 : breath * 0.25)})`)
     }
 
@@ -161,10 +168,12 @@ export function World({ devices, intruder, paused, goto, onUse }: Props) {
       const still = calm.matches
       const dt = Math.min(0.05, (now - before) / 1000)
       before = now
-      const climbing = onStairs(at)
-      speed = path.length ? Math.min(climbing ? 200 : 260, speed + 1800 * dt) : 0
+      const via = between(at)
+      const climbing = via === 'stairs'
+      const walking = path.length && via !== 'lift'
+      speed = path.length ? Math.min((climbing ? 200 : 260) * site.pace, speed + 1800 * dt) : 0
       let left = still ? Infinity : speed * dt
-      if (path.length) phase += left === Infinity ? 0 : (left / (climbing ? 58 : 84)) * 2 * Math.PI
+      if (walking) phase += left === Infinity ? 0 : (left / (climbing ? 58 : 84)) * 2 * Math.PI
       while (path.length && left > 0) {
         const next = path[0]!
         const length = Math.hypot(next.x - at.x, next.y - at.y)
@@ -174,7 +183,7 @@ export function World({ devices, intruder, paused, goto, onUse }: Props) {
         left -= length
       }
       if (goal && !path.length) {
-        dir = STANDS[goal]!.dir
+        dir = site.places[goal]!.stand.dir
         if (goal === 'poste' && !seated) { seated = true; wait = 0.4 }
         wait -= dt
         if (wait <= 0 || still) {
@@ -184,9 +193,9 @@ export function World({ devices, intruder, paused, goto, onUse }: Props) {
         }
       }
       const reach = climbing ? (dir < 0 ? 62 : 24) : 0
-      const target = path.length ? stride(phase, reach) : seated ? SIT : climbing ? stride(0, reach) : STAND
+      const target = walking ? stride(phase, reach) : seated ? SIT : climbing ? stride(0, reach) : STAND
       const ease = (rate: number) => (still ? 1 : 1 - Math.exp(-dt * rate))
-      pose = pose.map((v, i) => v + (target[i]! - v) * ease(path.length ? 40 : 13))
+      pose = pose.map((v, i) => v + (target[i]! - v) * ease(walking ? 40 : 13))
       turn += (dir - turn) * ease(28)
       if (follow) { camera += (aim() - camera) * ease(6); look() }
       draw(now)
@@ -194,7 +203,7 @@ export function World({ devices, intruder, paused, goto, onUse }: Props) {
       const id = best && best.far < 45 ? best.id : undefined
       if (id !== close) setNear((close = id))
     }
-    const nearest = () => live.current.devices.filter((d) => STANDS[d.id]).map(({ id }) => ({ id, far: distance(at, STANDS[id]!) })).sort((a, b) => a.far - b.far)[0]
+    const nearest = () => live.current.devices.filter((d) => site.places[d.id]).map(({ id }) => ({ id, far: distance(at, site.places[id]!.stand) })).sort((a, b) => a.far - b.far)[0]
 
     const loop = (now: number) => { frame = requestAnimationFrame(loop); tick(now) }
     const stop = () => { path = []; goal = undefined; held = '' }
@@ -225,7 +234,7 @@ export function World({ devices, intruder, paused, goto, onUse }: Props) {
         go(toward(way, at))
       } else if (key === 'enter' && !e.repeat && !target.closest('button, a')) {
         const best = nearest()
-        if (best) go(STANDS[best.id]!, best.id)
+        if (best) go(site.places[best.id]!.stand, best.id)
       }
     }
     const onUp = (e: KeyboardEvent) => { if (e.key.toLowerCase() === held) stop() }
@@ -244,6 +253,7 @@ export function World({ devices, intruder, paused, goto, onUse }: Props) {
       removeEventListener('keyup', onUp)
       removeEventListener('blur', onBlur)
     }
+    // Changer de lieu recrée le monde : tout part de son plan.
   }, [])
 
   useEffect(() => {
@@ -254,34 +264,34 @@ export function World({ devices, intruder, paused, goto, onUse }: Props) {
   function onFloor(e: MouseEvent) {
     if ((e.target as Element).closest('button')) return
     const box = map.current!.getBoundingClientRect()
-    const to = floor({ x: ((e.clientX - box.left) / box.width) * W, y: ((e.clientY - box.top) / box.height) * H })
+    const to = floor({ x: x0 + ((e.clientX - box.left) / box.width) * w0, y: y0 + ((e.clientY - box.top) / box.height) * h0 })
     ring.current!.setAttribute('transform', `translate(${to.x} ${to.y + 3})`)
     ring.current!.animate([{ opacity: 0.9 }, { opacity: 0 }], 700)
     engine.current!.go(to)
   }
 
   return (
-    <div ref={root} className="world" data-paused={paused || undefined} inert={paused} onClick={onFloor}>
-      <div ref={map} className="world-map">
-        <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+    <div ref={root} className="world" data-place={place} data-paused={paused || undefined} inert={paused} onClick={onFloor}>
+      <div ref={map} className="world-map" style={{ aspectRatio: `${w0} / ${h0}` }}>
+        <svg viewBox={site.box.join(' ')} aria-hidden="true">
           <defs><linearGradient id="beam"><stop offset="0" stopColor="#ffe9b0" stopOpacity="0" /><stop offset="1" stopColor="#ffe9b0" stopOpacity=".5" /></linearGradient></defs>
           <path className="beam" d="M1090 158L560 90V226L1090 168Z" fill="url(#beam)" />
           {backdrop}
           {underground}
-          {building}
-          {furniture}
-          <Network intruder={intruder} />
+          <Place id={place} />
+          <Network site={site} intruder={intruder} />
+          {lift && <g ref={cabin}><Cabin x={site.shafts[0]![0]} /></g>}
           <ellipse ref={ring} rx="15" ry="4" fill="none" stroke="#f4bf45" strokeWidth="3" opacity="0" />
           <g ref={person}><ellipse rx="13" ry="2.6" fill="#1d2342" opacity=".28" />{body}</g>
         </svg>
         {devices.map(({ id, name }) => {
-          const box = BOXES[id]
-          if (!box) return null
-          const [x, y, w, h] = box
+          const spot = site.places[id]
+          if (!spot) return null
+          const [x, y, w, h] = spot.box
           return (
             <button key={id} type="button" className="spot" data-near={near === id || undefined} data-goto={goto === id || undefined}
-              style={{ left: percent(x, W), top: percent(y, H), width: percent(w, W), height: percent(h, H) }}
-              onClick={() => engine.current!.go(STANDS[id]!, id)}>
+              style={{ ...percent(site, x, y), width: `${(w / w0) * 100}%`, height: `${(h / h0) * 100}%` }}
+              onClick={() => engine.current!.go(spot.stand, id)}>
               <span>{name}</span>
             </button>
           )

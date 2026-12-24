@@ -1,5 +1,6 @@
 .world { position: relative; width: 100%; height: 100%; overflow: clip; background: linear-gradient(#22305e, #6b5a8e 38%, #f2a97a 68%); cursor: pointer; user-select: none; touch-action: manipulation; }
-.world-map { position: absolute; left: 0; aspect-ratio: 1200 / 520; }
+.world[data-place='siege'] { background: linear-gradient(#10142e, #2c2f63 45%, #7a4f7e 72%); }
+.world-map { position: absolute; left: 0; }
 .world-map svg { width: 100%; height: 100%; display: block; overflow: visible; }
 
 .spot { position: absolute; padding: 0; border: 0; border-radius: 8px; background: none; }

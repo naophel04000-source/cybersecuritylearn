@@ -1,64 +1,69 @@
-export type Point = { x: number; y: number }
-
-const UP = 246
-const DOWN = 420
-/** Coins et passages : `palier` et `pied` tiennent l'escalier, `seuil` et `quai` la porte. */
-const NODES = {
-  gauche: { x: 96, y: UP }, palier: { x: 668, y: UP },
-  fond: { x: 96, y: DOWN }, pied: { x: 748, y: DOWN }, seuil: { x: 764, y: DOWN },
-  quai: { x: 790, y: 430 }, bord: { x: 970, y: 430 },
-} satisfies Record<string, Point>
-type Node = keyof typeof NODES
-export const LINKS: [Node, Node][] = [
-  ['gauche', 'palier'], ['palier', 'pied'], ['fond', 'pied'], ['pied', 'seuil'], ['seuil', 'quai'], ['quai', 'bord'],
-]
-export const START: Point = { x: 700, y: DOWN }
-
-/** Où se tenir pour utiliser chaque appareil, et de quel côté regarder. */
-export const STANDS: Record<string, Point & { dir: 1 | -1 }> = {
-  poste: { x: 160, y: UP, dir: 1 }, imprimante: { x: 548, y: UP, dir: 1 },
-  serveur: { x: 216, y: DOWN, dir: -1 }, switch: { x: 350, y: DOWN, dir: 1 }, router: { x: 594, y: DOWN, dir: 1 },
-  intrus: { x: 474, y: DOWN, dir: 1 }, camera: { x: 846, y: 430, dir: 1 }, phare: { x: 964, y: 430, dir: 1 },
-}
+import { QUAY, type Point, type Site } from './places'
 
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
-/** Le tronçon qui porte ce point. */
-export const linkAt = (p: Point) => LINKS.find(([a, b]) => gap(NODES[a], p) + gap(p, NODES[b]) - gap(NODES[a], NODES[b]) < 0.01)
-export const onStairs = (p: Point) => p.y > UP && p.y < DOWN
 
-/** Le sol de la pièce visée : un clic au mur ou au ciel mène juste en dessous. */
-export function floor({ x, y }: Point): Point {
-  const [a, b] = x > 777 ? [NODES.quai, NODES.bord] : y < 256 ? [NODES.gauche, NODES.palier] : [NODES.fond, NODES.seuil]
-  return { x: Math.min(b.x, Math.max(a.x, x)), y: a.y }
-}
-
-/** Points de passage de `from` à `to`, tous deux sur un tronçon. */
-export function route(from: Point, to: Point): Point[] {
-  const start = linkAt(from)
-  const goal = linkAt(to)
-  if (!start || !goal) return []
-  if (start === goal) return [to]
-  const queue: Node[][] = start.map((n) => [n])
-  const seen = new Set<Node>(start)
-  for (const path of queue) {
-    const last = path.at(-1)!
-    if (goal.includes(last)) return [...path.map((n) => NODES[n]), to]
-    for (const link of LINKS) {
-      if (!link.includes(last)) continue
-      const next = link[0] === last ? link[1] : link[0]
-      if (!seen.has(next)) queue.push([...path, next])
-      seen.add(next)
-    }
+/** Les sols, escaliers et ascenseurs d'un lieu, et comment on s'y déplace. */
+export function walker({ levels, shafts }: Site) {
+  const ground = levels[0]!
+  const quay: [Point, Point] = [{ x: QUAY.from, y: QUAY.y }, { x: QUAY.to, y: QUAY.y }]
+  /** Les nœuds de chaque étage, de gauche à droite : ses bouts, et les pieds et paliers qui s'y trouvent. */
+  const rows: Point[][] = levels.map(({ y, from, to }, i) =>
+    [...new Set([from, shafts[i - 1]?.[1] ?? from, shafts[i]?.[0] ?? from, to])].sort((a, b) => a - b).map((x) => ({ x, y })))
+  const node = (level: number, x: number) => rows[level]!.find((n) => n.x === x)!
+  const links: [Point, Point][] = [
+    ...rows.flatMap((row) => row.slice(1).map((n, i): [Point, Point] => [row[i]!, n])),
+    ...shafts.map(([low, high], i): [Point, Point] => [node(i, low), node(i + 1, high)]),
+    [rows[0]!.at(-1)!, quay[0]], quay,
+  ]
+  /** Le tronçon qui porte ce point. */
+  const linkAt = (p: Point) => links.find(([a, b]) => gap(a, p) + gap(p, b) - gap(a, b) < 0.01)
+  /** Entre deux étages, et dans quoi. */
+  const between = (p: Point): 'stairs' | 'lift' | null => {
+    if (p.y >= ground.y || levels.some((l) => l.y === p.y)) return null
+    const shaft = shafts[levels.findIndex((l) => l.y < p.y) - 1]
+    return shaft && shaft[0] === shaft[1] ? 'lift' : 'stairs'
   }
-  return []
-}
 
-export const distance = (from: Point, to: Point) => route(from, to).reduce((sum, p, i, all) => sum + gap(i ? all[i - 1]! : from, p), 0)
+  /** Le sol de la pièce visée : un clic au mur ou au ciel mène juste en dessous. */
+  function floor({ x, y }: Point): Point {
+    const on = x > 777 ? QUAY : levels.findLast((l) => y < l.y + 10 && x > l.from - 100 && x < l.to + 100) ?? ground
+    return { x: Math.min(on.to, Math.max(on.from, x)), y: on.y }
+  }
 
-/** Jusqu'où mène une touche maintenue. Dans l'escalier, qui monte vers la gauche, les côtés le prolongent. */
-export function toward(dir: 'left' | 'right' | 'up' | 'down', p: Point): Point {
-  if (dir === 'left') return p.y < DOWN ? NODES.gauche : NODES.fond
-  if (dir === 'right') return p.y <= UP ? NODES.palier : NODES.bord
-  if (dir === 'up') return p.y <= UP ? p : NODES.palier
-  return p.y >= DOWN ? p : NODES.pied
+  /** Points de passage de `from` à `to`, tous deux sur un tronçon. */
+  function route(from: Point, to: Point): Point[] {
+    const start = linkAt(from)
+    const goal = linkAt(to)
+    if (!start || !goal) return []
+    if (start === goal) return [to]
+    const queue: Point[][] = start.map((n) => [n])
+    const seen = new Set<Point>(start)
+    for (const path of queue) {
+      const last = path.at(-1)!
+      if (goal.includes(last)) return [...path, to]
+      for (const link of links) {
+        if (!link.includes(last)) continue
+        const next = link[0] === last ? link[1] : link[0]
+        if (!seen.has(next)) queue.push([...path, next])
+        seen.add(next)
+      }
+    }
+    return []
+  }
+  const distance = (from: Point, to: Point) => route(from, to).reduce((sum, p, i, all) => sum + gap(i ? all[i - 1]! : from, p), 0)
+
+  /** Jusqu'où mène une touche maintenue. Entre deux étages, gauche mène en haut et droite en bas, comme l'escalier. */
+  function toward(dir: 'left' | 'right' | 'up' | 'down', p: Point): Point {
+    const at = levels.findIndex((l) => l.y === p.y)
+    const above = levels.findIndex((l) => l.y < Math.min(p.y, ground.y))
+    const up = above < 0 ? null : node(above, shafts[above - 1]![1])
+    const below = levels.findLastIndex((l) => l.y > p.y)
+    const low = below < 0 ? null : node(below, shafts[below]![0])
+    const level = p.y >= ground.y ? 0 : at
+    if (dir === 'left') return rows[level < 0 ? above : level]![0]!
+    if (dir === 'right') return level > 0 ? rows[level]!.at(-1)! : quay[1]
+    if (dir === 'up') return up ?? p
+    return low ?? p
+  }
+  return { linkAt, between, floor, route, distance, toward }
 }

@@ -1,0 +1,42 @@
+import type { World } from '../engine/mission'
+import { ipOf } from './office'
+
+/** L'entreprise grandit avec la campagne : un petit bureau, trois étages, puis le siège et sa salle serveurs. */
+export type SiteId = 'bureau' | 'entreprise' | 'siege'
+
+/** `host` : dernier nombre de son adresse. Les journaux des missions utilisent ces mêmes postes. */
+export type Extra = { id: string; name: string; about: string; host?: number; ports?: number[] }
+const desk = (id: string, name: string, host: number, about: string): Extra => ({ id, name: `Poste de ${name}`, about, host })
+
+const LEA = desk('lea', 'Léa', 151, 'Léa prépare la paie. Son écran se verrouille quand elle se lève.')
+const NINA = desk('nina', 'Nina', 152, 'Nina suit les livraisons.')
+const TIMO = desk('timo', 'Timo', 153, 'Timo conduit la grue. Il passe ici pour ses mails.')
+const BACKUP: Extra = { id: 'sauvegardes', name: 'Sauvegardes', about: 'Il garde une copie de tout, chaque nuit.', host: 17, ports: [22] }
+const FLOOR: Extra = { id: 'switch-etage', name: 'Switch d’étage', about: 'Il relie les postes de l’étage au switch central.' }
+const WIFI: Extra = { id: 'borne', name: 'Borne Wi-Fi', about: 'Elle relie les téléphones et les portables, sans câble.', host: 160 }
+
+export const EXTRAS: Record<SiteId, Extra[]> = {
+  bureau: [],
+  entreprise: [LEA, NINA, TIMO, BACKUP, FLOOR, WIFI],
+  siege: [
+    LEA, NINA, TIMO, BACKUP, FLOOR, WIFI,
+    desk('oda', 'Oda', 154, 'Oda est cheffe de quai. Elle surveille le port avec toi.'),
+    desk('marc', 'Marc', 155, 'Marc tient les comptes.'),
+    { id: 'accueil', name: 'Accueil', about: 'Le premier poste que voit un visiteur, et le premier visé par les faux mails.', host: 156 },
+    { id: 'base', name: 'Base de données', about: 'Les clients et les colis sont ici.', host: 18, ports: [22] },
+    { id: 'fichiers', name: 'Fichiers partagés', about: 'Un serveur : il garde les dossiers de toute l’entreprise.', host: 19, ports: [22] },
+    { id: 'switch-haut', name: 'Switch du deuxième', about: 'Il relie la salle de surveillance au switch central.' },
+    { id: 'parefeu', name: 'Pare-feu', about: 'Tout ce qui vient d’Internet passe par lui avant d’entrer.' },
+    { id: 'router-secours', name: 'Router de secours', about: 'Il prend le relais si le premier tombe en panne.' },
+    { id: 'ecrans', name: 'Mur d’écrans', about: 'Les alertes de toute l’entreprise, au même endroit. C’est un SOC.' },
+  ],
+}
+
+/** Ajoute au réseau les vrais appareils du lieu : ils ont une adresse et répondent au ping. */
+export function grow(w: World, site: SiteId): World {
+  const lan = ipOf(w, 'router').replace(/\d+$/, '')
+  const { gateway } = w.net.devices.find((d) => d.id === 'imprimante')!
+  for (const { id, name, host, ports } of EXTRAS[site])
+    if (host) w.net.devices.push({ id, name, gateway, ports, nics: [{ dev: 'eth0', ip: `${lan}${host}`, prefix: 24, mac: `02:00:5e:00:09:${host.toString(16).padStart(2, '0')}`, lan: 'bureau' }] })
+  return w
+}

@@ -22,11 +22,14 @@ main, .demo { height: 100dvh; position: relative; overflow: hidden; --head: 3.2r
 .view > .desktop { position: absolute; inset: var(--head) 0 0; height: auto; z-index: 1; }
 
 .stage { height: 100%; container-type: size; overflow: hidden; display: grid; justify-items: center; align-items: center; background: linear-gradient(#22305e, #6b5a8e 45%, #f2a97a 82%); }
-.map { position: relative; width: min(100cqw, 230.77cqh); aspect-ratio: 1200 / 520; container-type: inline-size; }
+.stage[data-place='siege'] { background: linear-gradient(#10142e, #2c2f63 50%, #7a4f7e 88%); }
+.map { position: relative; container-type: inline-size; }
 .map svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.cables path { fill: none; stroke: #1d2342; stroke-width: 3.5; stroke-linejoin: round; }
-.cables .outside { stroke: #8d7fb8; }
-.track { fill: none; stroke: var(--yellow); stroke-width: 5; stroke-linejoin: round; opacity: .75; }
+.cables path { fill: none; stroke: #1d2342; stroke-width: calc(3.5px * var(--k, 1)); stroke-linejoin: round; }
+[data-place='siege'] .cables path { stroke: #12162e; }
+[data-place='siege'] .sun { fill: #d8dcec; }
+.cables .outside, [data-place='siege'] .cables .outside { stroke: #8d7fb8; }
+.track { fill: none; stroke: var(--yellow); stroke-width: calc(5px * var(--k, 1)); stroke-linejoin: round; opacity: .75; }
 .packet rect { fill: var(--yellow); stroke: var(--ink); stroke-width: 3; }
 .packet g path { fill: none; stroke: var(--ink); stroke-width: 3; }
 .packet [data-zone='away'] rect { fill: #ff8a73; }

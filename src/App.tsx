@@ -4,7 +4,8 @@ import { isDone, reward, start, submit, takeHint, type Answer, type Progress } f
 import type { Response } from './engine/http'
 import type { Machine } from './engine/machine'
 import { shell } from './engine/shell'
-import { CHAPTERS, MISSIONS } from './missions'
+import { CHAPTERS, MISSIONS, siteOf } from './missions'
+import { EXTRAS } from './missions/company'
 import { boot } from './missions/demo'
 import { noise } from './sites/amarre'
 import { load, loadMachines, store, storeMachines } from './save'
@@ -35,6 +36,7 @@ const NO_PINS: Pins = { cards: [], links: {} }
 export function App() {
   const [index, setIndex] = useState(() => Math.max(0, MISSIONS.findIndex((m) => m.id === saved.mission)))
   const mission = MISSIONS[index]!
+  const site = siteOf(mission.id)
   const [progress, setProgress] = useState<Progress>(() => (valid(saved.progress) ? { ...saved.progress!, step: Math.min(saved.progress!.step, mission.steps.length) } : start(newSeed())))
   const [best, setBest] = useState<Record<string, number>>(saved.best ?? {})
   const machines = useRef<Record<string, Machine>>(null)
@@ -188,7 +190,8 @@ export function App() {
     machines.current = {}
     setMap(false)
     setLogs({})
-    if (seat !== 'poste') setSeat(null)
+    // Dans un nouveau lieu, on commence debout : on le découvre en marchant jusqu'à son poste.
+    if (seat !== 'poste' || siteOf(MISSIONS[next]!.id) !== site) setSeat(null)
     setLooking(null)
     setEditing(null)
     setPins(NO_PINS)
@@ -203,7 +206,7 @@ export function App() {
 
   /** Une adresse à trouver reste cachée tant que son étape n'est pas réussie. */
   const known = (id: string) => !!world.plan?.[id] || mission.steps.every((s, i) => s.target !== id || i < progress.step)
-  const places = [...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: world.plan?.[d.id] ?? d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }]
+  const places = [...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: world.plan?.[d.id] ?? d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }, ...EXTRAS[site].filter((e) => !e.host).map(({ id, name }) => ({ id, name, ip: '' }))]
 
   const machine = seat && (machines.current[seat] ??= boot(mission, world, machines.current, [seat])[seat]!)
   /** Assis là où l'étape se joue, ou connecté dessus par ssh. */
@@ -217,9 +220,10 @@ export function App() {
   const sticker = world.net.devices.find((d) => d.id === looking)?.nics[0]?.mac
 
   const plan = (
-      <Scene trip={trip} intruder={intruder}>
+      <Scene trip={trip} intruder={intruder} place={site}>
         {places.map(({ id, name, ip }) => {
-          const style = spotStyle(id)
+          const style = spotStyle(site, id)
+          if (!style) return null
           const label = <><span>{name}</span>{ip && <b>{known(id) ? ip : '?'}</b>}</>
           if (step?.target === id)
             return (
@@ -246,7 +250,7 @@ export function App() {
       </header>
 
       <div className="view">
-        <World devices={places} intruder={intruder} paused={!!seat} goto={done ? undefined : step?.visit ?? step?.seat ?? 'poste'} onUse={use} />
+        <World key={site} place={site} devices={places} intruder={intruder} paused={!!seat} goto={done ? undefined : step?.visit ?? step?.seat ?? 'poste'} onUse={use} />
         {machine && (
           <Desktop
             key={`${progress.seed}${machine.device}`} machine={machine} shell={shell} net={world.net} plan={plan} busy={busy}
@@ -261,7 +265,8 @@ export function App() {
       {seen && !seat && (
         <section className="look" aria-label={seen.name}>
           <h2>{seen.name}</h2>
-          <p>{ABOUT[seen.id] ?? 'Personne ne sait qui a branché ça.'}</p>
+          <p>{ABOUT[seen.id] ?? EXTRAS[site].find((e) => e.id === seen.id)?.about ?? 'Personne ne sait qui a branché ça.'}</p>
+          {EXTRAS[site].some((e) => e.id === seen.id) && seen.ip && <p>Adresse IP : <code>{seen.ip}</code></p>}
           {sticker && <p>Étiquette, MAC : <code>{sticker}</code></p>}
           <button type="button" onClick={() => setLooking(null)}>Fermer</button>
         </section>
@@ -281,7 +286,7 @@ export function App() {
       )}
     </main>
     {map && !showing && <Levels chapters={CHAPTERS} best={best} current={mission.id} onPlay={(id) => play(MISSIONS.findIndex((m) => m.id === id))} onClose={() => setMap(false)} />}
-    {showing && <Demo key={demoKey} demo={demo} title={mission.title} onEnd={() => { setWatching(false); if (!watched.includes(demoKey)) setWatched([...watched, demoKey]) }} />}
+    {showing && <Demo key={demoKey} demo={demo} place={site} title={mission.title} onEnd={() => { setWatching(false); if (!watched.includes(demoKey)) setWatched([...watched, demoKey]) }} />}
     </>
   )
 }
