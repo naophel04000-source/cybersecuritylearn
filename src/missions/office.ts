@@ -30,9 +30,11 @@ export function office(seed: number): World {
       dns: {
         'intranet.quai9.lan': server,
         'router.quai9.lan': gateway,
+        'serveur.quai9.lan': server,
         'phare.example': '203.0.113.10',
         'meteo.example': '203.0.113.20',
         'wiki.example': '203.0.113.30',
+        'monip.example': '203.0.113.20',
         'quai9.example': '203.0.113.10',
         'ancre.example': '203.0.113.20',
         'emploi.example': '203.0.113.30',

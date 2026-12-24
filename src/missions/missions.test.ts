@@ -4,44 +4,86 @@ import { isIp } from '../engine/network'
 import { request } from '../engine/http'
 import { shell } from '../engine/shell'
 import { GLOSSARY } from '../glossary'
+import type { Machine } from '../engine/machine'
+import type { Mission, Step, World } from '../engine/mission'
 import { MISSIONS } from '.'
 import { escape } from '../sites/escape'
-import { frame } from './demo'
-import { DEMOS } from './demos'
+import { boot, frame } from './demo'
 import { enqueteMail, PROOFS } from './enquete-mail'
+
+const rich = (s: Step) => [s.say, s.goal, ...s.hints].join(' ')
+/** Copie des disques : essayer une commande conseillée ne doit pas faire avancer la vraie partie. */
+const copy = (hosts: Record<string, Machine>): Record<string, Machine> => JSON.parse(JSON.stringify(hosts), (k, v) => (k === 'entries' && v ? Object.assign(Object.create(null), v) : v))
+
+/** Joue une mission comme un joueur parfait : commandes tapées pour de vrai, disques gardés d'une étape à l'autre. */
+function play(m: Mission, seed: number, look?: (step: Step, w: World, machine: Machine, failed: boolean) => void) {
+  let p = start(seed)
+  const hosts: Record<string, Machine> = {}
+  for (const step of m.steps) {
+    const w = m.build(seed, p.step)
+    boot(m, w, hosts)
+    if (m.server) w.net.server = hosts.serveur
+    const ips = w.net.devices.flatMap((d) => d.nics.map((n) => n.ip))
+    expect(new Set(ips).size).toBe(ips.length)
+    expect(ips.every(isIp)).toBe(true)
+    const machine = hosts[step.seat ?? 'poste']!
+    let answer = step.solution?.(w)
+    if (step.solve) {
+      const seen: string[] = []
+      const at = p.step
+      let error: string | null = null
+      const before = copy(hosts)
+      let failed = false
+      for (const move of step.solve(w)) {
+        expect(p.step, `${step.goal} : réussi avant la fin de la solution`).toBe(at)
+        const secret = shell.secret(machine)
+        let lines: string[] = []
+        if (typeof move === 'string') {
+          const out = shell.execute(machine, w.net, move)
+          failed ||= out.lines.some((l) => l.tone === 'error')
+          lines = out.lines.map((l) => l.text)
+          seen.push(...lines)
+        } else expect(shell.writeFile(machine, move.path, move.edit(shell.readFile(machine, move.path) ?? '')), move.path).toBeNull()
+        if (step.expects !== 'run') continue
+        const result = submit(m, p, w, { kind: 'run', cmd: typeof move === 'string' && !secret ? move : '', lines, machine: shell.current(machine) })
+        p = result.progress
+        error = result.error
+      }
+      if (step.expects === 'run') expect(p.step, `${step.goal} → ${error} ${seen.slice(-3).join(' / ')}`).toBe(at + 1)
+      // La réponse à taper doit être visible à l'écran.
+      if (answer?.kind === 'text') expect(seen.join('\n').toLowerCase(), step.goal).toContain(answer.value.toLowerCase())
+      look?.(step, { ...w, net: { ...w.net, hosts: before } }, before[shell.current(machine).device]!, failed)
+    } else look?.(step, w, machine, false)
+    if (step.expects === 'run') continue
+    answer = step.solution!(w)
+    expect(answer.kind).toBe(step.expects)
+    if (answer.kind === 'choice') expect(step.options).toContain(answer.value)
+    if (answer.kind === 'select') for (const id of answer.devices) expect(step.choices).toContain(id)
+    if (answer.kind === 'look') expect(step.visit).toBe(answer.device)
+    // Le vrai terminal doit donner exactement le résultat que la mission attend.
+    if (seed < 20 && (answer.kind === 'ping' || answer.kind === 'port')) {
+      const cmd = answer.kind === 'ping' ? `ping ${answer.to}` : `nc -zv ${answer.to} ${answer.port}`
+      expect(shell.execute(shell.create(w.net, w.self), w.net, cmd)[answer.kind]).toMatchObject({ to: answer.to, ok: answer.ok })
+    }
+    const result = submit(m, p, w, answer)
+    expect(result.error, step.goal).toBeNull()
+    p = result.progress
+  }
+  expect(isDone(m, p)).toBe(true)
+  expect(reward(m, p)).toBe(m.xp)
+}
 
 describe.each(MISSIONS)('mission $title', (m) => {
   it('se termine avec ses propres solutions, quelles que soient les adresses', () => {
-    for (let seed = 0; seed < 300; seed++) {
-      let p = start(seed)
-      for (const step of m.steps) {
-        const w = m.build(seed, p.step)
-        const ips = w.net.devices.flatMap((d) => d.nics.map((n) => n.ip))
-        expect(new Set(ips).size).toBe(ips.length)
-        expect(ips.every(isIp)).toBe(true)
-        const answer = step.solution(w)
-        expect(answer.kind).toBe(step.expects)
-        if (answer.kind === 'choice') expect(step.options).toContain(answer.value)
-        if (answer.kind === 'select') for (const id of answer.devices) expect(step.choices).toContain(id)
-        if (answer.kind === 'look') expect(step.visit).toBe(answer.device)
-        // Le vrai terminal doit donner exactement le résultat que la mission attend.
-        if (seed < 20 && (answer.kind === 'ping' || answer.kind === 'port')) {
-          const cmd = answer.kind === 'ping' ? `ping ${answer.to}` : `nc -zv ${answer.to} ${answer.port}`
-          expect(shell.execute(shell.create(w.net, w.self), w.net, cmd)[answer.kind]).toMatchObject({ to: answer.to, ok: answer.ok })
-        }
-        const result = submit(m, p, w, answer)
-        expect(result.error).toBeNull()
-        p = result.progress
-      }
-      expect(isDone(m, p)).toBe(true)
-      expect(reward(m, p)).toBe(m.xp)
-    }
+    for (let seed = 0; seed < (m.steps.some((s) => s.solve) ? 25 : 300); seed++) play(m, seed)
   })
-  it('refuse les autres choix avec une explication', () => {
+  it('refuse les autres réponses avec une explication', () => {
     m.steps.forEach((s, i) => {
       const w = m.build(7, i)
-      const right = s.solution(w)
-      if (right.kind !== 'choice') return
+      boot(m, w)
+      const right = s.expects === 'run' ? undefined : s.solution!(w)
+      if (right?.kind === 'text') expect(s.check({ kind: 'text', value: 'zzz' }, w)).toBeTruthy()
+      if (right?.kind !== 'choice') return
       for (const value of s.options!.filter((o) => o !== right.value)) expect(s.check({ kind: 'choice', value }, w)).toBeTruthy()
     })
   })
@@ -50,16 +92,18 @@ describe.each(MISSIONS)('mission $title', (m) => {
     expect(m.recap.length).toBeLessThanOrEqual(3)
   })
   it('ne conseille que des commandes qui marchent', () => {
-    m.steps.forEach((s, i) => {
-      const w = m.build(7, i)
-      for (const [, cmd] of [s.say, s.goal, ...s.hints].join(' ').matchAll(/`((?:ls|cat|rm|grep|ip|whois|curl|nmap) [^`<]+)`/g)) {
-        const out = shell.execute(shell.create(w.net, s.seat ?? 'poste'), w.net, cmd!)
+    play(m, 7, (s, w, machine, failed) => {
+      if (failed) return // L'étape montre justement une erreur.
+      for (const [, cmd] of rich(s).matchAll(/`((?:sudo |[a-z][\w-]* )[^`<…]+)`/g)) {
+        // « grep -r » seul est un morceau de commande ; dans un défi, le premier essai doit échouer.
+        if (/^\w+ -\w+$|^sort \|/.test(cmd!) || (m.boss && s.goal.includes(cmd!))) continue
+        const out = shell.execute(machine, w.net, cmd!)
         expect(out.lines.filter((l) => l.tone === 'error'), cmd).toEqual([])
       }
     })
   })
   it('définit chaque terme cliquable', () => {
-    for (const s of m.steps) for (const [, term] of (s.say + s.goal).matchAll(/\[([^\]]+)\]/g)) expect(GLOSSARY[term!], term).toBeTruthy()
+    for (const s of m.steps) for (const [, term] of rich(s).replace(/`[^`]*`/g, '').matchAll(/\[([^\]]+)\]/g)) expect(GLOSSARY[term!], term).toBeTruthy()
   })
 })
 
@@ -71,11 +115,16 @@ it('l’enquête : chaque preuve existe, se trouve en fouillant, et une erreur c
   expect(shell.execute(shell.create(w.net, 'poste'), w.net, 'whois quai9-port.example').lines[1]!.text).toContain('2 jours')
   // Le détail de la photo n'est dans aucun texte ; les autres pages le montrent bien.
   for (const [id, text] of [['nom', 'Oda Merrin'], ['absence', 'le 14'], ['logiciel', 'Amarre 3']] as const) expect(request(w.net, 'poste', PROOFS[id]!.from[0]!).html).toContain(text)
-  const right = step.solution(w)
+  const right = step.solution!(w)
   if (right.kind !== 'case') throw new Error()
   const wrong = submit(enqueteMail, start(7), w, { kind: 'case', links: { ...right.links, nom: right.links.porte! } })
   expect(wrong.error).toContain('Oda Merrin')
   expect(wrong.progress).toMatchObject({ step: 0, spent: 10 })
+})
+
+it('chaque niveau a son nom, et aucun texte ne se répète', () => {
+  expect(new Set(MISSIONS.map((m) => m.id)).size).toBe(MISSIONS.length)
+  expect(new Set(MISSIONS.map((m) => m.title)).size).toBe(MISSIONS.length)
 })
 
 it('fait payer les indices, avec un minimum garanti', () => {
@@ -94,7 +143,7 @@ it('garde l’étape et explique après une erreur', () => {
   expect(r.error).toContain('eth0')
 })
 
-describe.each(Object.entries(DEMOS).flatMap(([id, all]) => all.map((demo) => ({ id, demo, step: demo.step }))))('démonstration $id, étape $step', ({ id, demo, step }) => {
+describe.each(MISSIONS.flatMap(({ id, demos }) => (demos ?? []).map((demo) => ({ id, demo, step: demo.step }))))('démonstration $id, étape $step', ({ id, demo, step }) => {
   const count = demo.beats(demo.build()).length
   const frames = Array.from({ length: count }, (_, i) => frame(demo, i))
   it('prépare une étape qui existe, en peu de mots', () => {
@@ -107,7 +156,7 @@ describe.each(Object.entries(DEMOS).flatMap(([id, all]) => all.map((demo) => ({ 
   })
   it('ne montre que des gestes qui marchent, et surligne ce qui est à l’écran', () => {
     for (const { beat, after, page } of frames) {
-      expect(after.filter((l) => l.tone === 'error'), beat.cmd).toEqual([])
+      if (!frames.some((f) => f.beat.fails)) expect(after.filter((l) => l.tone === 'error'), beat.cmd).toEqual([])
       if (beat.visit) expect(page!.res.status, beat.say).toBe(200)
       const text = beat.visit ? page!.res.html : after.filter((l) => !l.prompt).map((l) => l.text).join('\n')
       if (beat.mark) expect(text.includes(beat.mark) || text.includes(escape(beat.mark)), beat.mark).toBe(true)
@@ -116,5 +165,5 @@ describe.each(Object.entries(DEMOS).flatMap(([id, all]) => all.map((demo) => ({ 
 })
 
 it('chaque mission commence par une démonstration', () => {
-  for (const m of MISSIONS) expect(DEMOS[m.id]?.[0]?.step, m.id).toBe(0)
+  for (const m of MISSIONS) expect(m.demos?.[0]?.step, m.id).toBe(0)
 })

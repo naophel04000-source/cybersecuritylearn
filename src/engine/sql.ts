@@ -30,7 +30,7 @@ const like = (text: string, pattern: string) =>
   new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '[^]*').replace(/_/g, '[^]')}$`, 'i').test(text)
 
 /** Lit `SELECT <colonne> FROM <table> WHERE …`, avec AND, OR, NOT, LIKE, parenthèses, UNION SELECT et LIMIT. */
-export function select(sql: string, table: string, rows: Row[], params: Value[] = []): Value[] {
+export function select(sql: string, table: string, rows: Row[], params: Value[] = [], /** Reçoit les lignes entières, colonnes comprises. */ full?: string[][]): Value[] {
   const tokens = tokenize(sql, params)
   let at = 0
   const peek = () => tokens[at]
@@ -59,7 +59,7 @@ export function select(sql: string, table: string, rows: Row[], params: Value[] 
       at++
       return () => value
     }
-    if (['AND', 'OR', 'UNION', 'SELECT', 'FROM', 'WHERE', 'LIMIT'].some(is)) stop()
+    if (['AND', 'OR', 'UNION', 'SELECT', 'FROM', 'WHERE', 'ORDER', 'LIMIT'].some(is)) stop()
     const name = word()
     if (!Object.hasOwn(rows[0] ?? {}, name.toLowerCase())) throw new SqlError(`no such column: ${name}`)
     return (row) => row[name.toLowerCase()]!
@@ -103,8 +103,21 @@ export function select(sql: string, table: string, rows: Row[], params: Value[] 
   }
   const query = (): Value[] => {
     need('SELECT')
-    const wanted = [or()]
-    while (eat(',')) wanted.push(or())
+    const columns = Object.keys(rows[0] ?? {})
+    let count = false
+    const column = (): Expr[] => {
+      if (eat('*')) return columns.map((c) => (row) => row[c]!)
+      if (is('COUNT') && tokens[at + 1]?.raw === '(') {
+        at += 2
+        if (!eat('*')) or()
+        need(')')
+        count = true
+        return [() => 0]
+      }
+      return [or()]
+    }
+    const wanted = column()
+    while (eat(',')) wanted.push(...column())
     let from: Row[] = [{}]
     if (eat('FROM')) {
       const name = word()
@@ -113,7 +126,18 @@ export function select(sql: string, table: string, rows: Row[], params: Value[] 
     }
     const where = eat('WHERE') ? or() : null
     let found = from.filter((row) => !where || truthy(where(row)))
+    if (eat('ORDER')) {
+      need('BY')
+      const by = or()
+      const down = eat('DESC') ? -1 : (eat('ASC'), 1)
+      found = found.toSorted((a, b) => { const [x, y] = [by(a), by(b)]; return down * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0) })
+    }
+    if (count) {
+      full?.push([String(found.length)])
+      return [found.length]
+    }
     if (eat('LIMIT')) found = found.slice(0, Number(primary()({})))
+    full?.push(...found.map((row) => wanted.map((w) => String(w(row)))))
     const first = found.map((row) => wanted[0]!(row))
     if (!eat('UNION')) return first
     eat('ALL')

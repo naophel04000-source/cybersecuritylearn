@@ -1,3 +1,4 @@
+import { blocked, openPorts } from './host'
 import { broadcastOf, deviceById, isIp, neighbours, networkOf, route, type Network, type Route } from './network'
 
 export type Mark = 'address' | 'gateway' | 'neighbours'
@@ -71,8 +72,11 @@ function nc(net: Network, self: string, args: string[]): Output {
   const port = Number(portText)
   if (!to || !isIp(to) || !Number.isInteger(port) || port < 1 || port > 65535) return say(error('nc : il faut une adresse et un port.'), help('Exemple : nc -zv 192.168.1.1 443'))
   const result = route(net, self, to)
-  const ok = result.ok && !!deviceById(net, result.path.at(-1)!).ports?.includes(port)
-  const text = ok ? `Connection to ${to} ${port} port [tcp] succeeded!` : `nc: connect to ${to} port ${port} (tcp) failed: ${result.ok ? 'Connection refused' : 'No route to host'}`
+  const target = result.path.at(-1)!
+  // Un pare-feu ne répond pas : le client attend, puis abandonne. Un port fermé, lui, refuse tout de suite.
+  const silent = result.ok && blocked(net, target, deviceById(net, self).nics[0]!.ip, port)
+  const ok = result.ok && !silent && openPorts(net, target).includes(port)
+  const text = ok ? `Connection to ${to} ${port} port [tcp] succeeded!` : `nc: connect to ${to} port ${port} (tcp) failed: ${silent ? 'Connection timed out' : result.ok ? 'Connection refused' : 'No route to host'}`
   return { lines: [{ text }], port: { to, port, ok } }
 }
 

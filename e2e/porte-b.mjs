@@ -28,7 +28,8 @@ const login = async (nom, code) => {
 const cmd = async (text) => { await page.fill('#cmd', text); await page.press('#cmd', 'Enter') }
 
 await page.getByRole('button', { name: 'Passer', exact: true }).click()
-await page.getByLabel('Mission').selectOption({ label: '7. Opération : ouvre la porte B' })
+await page.locator('.here').click()
+await page.locator('.l-box', { hasText: 'Opération : ouvre la porte B' }).click()
 await page.getByRole('button', { name: 'Passer', exact: true }).click()
 await spot('Serveur')
 await page.getByText('Hors périmètre').waitFor()

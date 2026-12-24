@@ -25,7 +25,8 @@ const search = async (words) => {
 }
 
 await page.getByRole('button', { name: 'Passer', exact: true }).click()
-await page.getByLabel('Mission').selectOption({ label: '6. Enquête : le mail bien informé' })
+await page.locator('.here').click()
+await page.locator('.l-box', { hasText: 'Enquête : le mail bien informé' }).click()
 await page.getByRole('button', { name: 'Passer', exact: true }).click()
 await page.locator('.spot', { hasText: 'Ton poste' }).click()
 await page.locator('.d-board').waitFor()

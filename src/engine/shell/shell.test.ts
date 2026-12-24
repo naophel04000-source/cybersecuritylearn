@@ -7,6 +7,7 @@ import { FILE_COMMANDS } from './fileCommands'
 import { MANUAL } from './manual'
 import { NETWORK_COMMANDS } from './networkCommands'
 import { glob, matcher } from './parse'
+import { SERVER_COMMANDS } from './serverCommands'
 
 const { net } = office(7)
 const ip = (id: string) => deviceById(net, id).nics[0]!.ip
@@ -195,12 +196,14 @@ describe('terminal', () => {
     expect(sh('history')).toBe('    1  ls; clear\n    2  history')
   })
   it('documente chaque commande, avec un exemple qui marche', () => {
-    expect(Object.keys({ ...FILE_COMMANDS, ...NETWORK_COMMANDS }).filter((n) => !Object.hasOwn(MANUAL, n))).toEqual([])
-    sh('echo a > copie.txt')
-    for (const { example } of new Set(Object.values(MANUAL))) {
+    expect(Object.keys({ ...FILE_COMMANDS, ...NETWORK_COMMANDS, ...SERVER_COMMANDS }).filter((n) => !Object.hasOwn(MANUAL, n))).toEqual([])
+    for (const [name, { example }] of Object.entries(MANUAL)) {
       m = shell.create(net, 'poste')
       sh('echo a > copie.txt')
-      expect(shell.execute(m, net, example).lines.filter((l) => l.tone === 'error'), example).toEqual([])
+      const { lines } = shell.execute(m, net, example)
+      // Les commandes du serveur ont besoin de fichiers qu'une mission dépose : leur exemple doit au moins être bien écrit.
+      if (Object.hasOwn(SERVER_COMMANDS, name)) expect(lines.filter((l) => l.text.startsWith('Exemple :') || l.text.includes('introuvable')), example).toEqual([])
+      else expect(lines.filter((l) => l.tone === 'error'), example).toEqual([])
     }
   })
   it('crée une machine pour chaque appareil', () => {

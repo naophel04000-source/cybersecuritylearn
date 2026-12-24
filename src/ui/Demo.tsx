@@ -71,7 +71,7 @@ export function Demo({ demo, title, onEnd }: Props) {
           entries={typing ? f.before : f.after} beside={beats.some((b) => b.visit)} board={demo.board && <Board file={demo.board} pins={f.pins} locked onChange={none} />}
           pinned={f.pins.cards.map((c) => c.key)} onPin={demo.board && none}
           editing={beat.edit && !typing ? beat.edit.path : null} onSave={none} onEditClose={none} onRun={none} onVisit={none} onLeave={none}
-          demo={{ typing: typing ? cmd.slice(0, typed) : '', mark: typing ? undefined : beat.mark, fill: beat.fill, page: f.page, front: beat.edit && typing ? 'terminal' : frontOf(beat) }}
+          demo={{ typing: typing && !f.secret ? cmd.slice(0, typed) : '', prompt: typing ? f.prompt : undefined, mark: typing ? undefined : beat.mark, fill: beat.fill, page: f.page, front: beat.edit && typing ? 'terminal' : frontOf(beat) }}
         />
       </div>
     </section>

@@ -3,14 +3,15 @@ import { isDone, reward, start, submit, takeHint, type Answer, type Progress } f
 import type { Response } from './engine/http'
 import type { Machine } from './engine/machine'
 import { shell } from './engine/shell'
-import { MISSIONS } from './missions'
-import { DEMOS } from './missions/demos'
+import { CHAPTERS, MISSIONS } from './missions'
+import { boot } from './missions/demo'
 import { noise } from './sites/amarre'
 import { load, loadMachines, store, storeMachines } from './save'
 import { Demo } from './ui/Demo'
 import { Scene, spotStyle, TRIP_MS, type Trip } from './ui/Scene'
 import { Board, type Pins } from './ui/desktop/Board'
 import { Desktop, type Entry } from './ui/desktop/Desktop'
+import { Levels } from './ui/Levels'
 import { Ticket } from './ui/Ticket'
 import { World } from './ui/World'
 
@@ -44,6 +45,7 @@ export function App() {
   const [pins, setPins] = useState<Pins>(saved.pins ?? NO_PINS)
   const [watched, setWatched] = useState<string[]>(saved.demos ?? [])
   const [watching, setWatching] = useState(false)
+  const [map, setMap] = useState(false)
   const [zoom, setZoom] = useState(ZOOMS.includes(saved.zoom ?? 1) ? saved.zoom ?? 1 : 1)
   const [logs, setLogs] = useState<Record<string, Entry[]>>({})
   const [picked, setPicked] = useState<string[]>([])
@@ -55,14 +57,15 @@ export function App() {
 
   const world = useMemo(() => {
     const w = mission.build(progress.seed, progress.step)
-    if (mission.server) w.net.server = machines.current!.serveur ??= shell.create(w.net, 'serveur')
+    boot(mission, w, machines.current!, mission.server ? ['poste', 'serveur'] : ['poste'])
+    if (mission.server) w.net.server = machines.current!.serveur
     return w
   }, [mission, progress.seed, progress.step])
   const step = mission.steps[progress.step]
   const done = isDone(mission, progress)
 
   /** La démonstration la plus proche de l'étape. Celle du début s'ouvre d'elle-même ; les autres laissent d'abord savourer la réussite. */
-  const demo = done ? undefined : DEMOS[mission.id]?.findLast((d) => d.step <= progress.step)
+  const demo = done ? undefined : mission.demos?.findLast((d) => d.step <= progress.step)
   const demoKey = `${mission.id}:${demo?.step}`
   const showing = !!demo && (watching || (progress.step === 0 && !watched.includes(demoKey)))
 
@@ -117,13 +120,16 @@ export function App() {
   function onRun(cmd: string) {
     const machine = machines.current![seat!]!
     const add = (...lines: Entry[]) => setLogs((all) => ({ ...all, [machine.device]: [...(all[machine.device] ?? []), ...lines] }))
-    const prompt: Entry = { text: shell.prompt(machine) + cmd, prompt: true }
+    // Un mot de passe tapé reste invisible, comme dans un vrai terminal.
+    const secret = shell.secret(machine)
+    const prompt: Entry = { text: shell.prompt(machine) + (secret ? '' : cmd), prompt: true }
     const out = shell.execute(machine, world.net, cmd)
     keep()
     if (out.exit) return leave()
     if (out.edit) setEditing(out.edit)
     if (out.clear) return setLogs((all) => ({ ...all, [machine.device]: out.lines }))
     const { ping, port, web, scan } = out
+    const run: Answer = { kind: 'run', cmd: secret ? '' : cmd.trim(), lines: out.lines.map((l) => l.text), machine: shell.current(machine) }
     if (scan && step?.noisy) setError(world.net.devices.find((d) => d.id === 'serveur')!.nics[0]!.ip === scan ? null : 'Hors [périmètre] : cette machine n’est pas dans le contrat.')
     if (!ping) {
       add(prompt, ...out.lines)
@@ -131,6 +137,7 @@ export function App() {
       if (web?.flag) answer({ kind: 'web', flag: web.flag })
       const shown = out.lines.map((l) => l.text)
       if (shown.some((l) => l.includes('"GET /')) && machine.device === step?.seat) answer({ kind: 'output', lines: shown })
+      if (step?.expects === 'run') answer(run)
       return
     }
     setBusy(true)
@@ -139,11 +146,17 @@ export function App() {
     add(prompt, ...(first ? [first] : []))
     const end = () => {
       setBusy(false)
-      latest.current({ kind: 'ping', to: ping.to, ok: ping.ok })
+      latest.current(step?.expects === 'run' ? run : { kind: 'ping', to: ping.to, ok: ping.ok })
     }
     // Sortie filtrée (« ping … | grep ») : rien à égrener, mais le paquet voyage quand même.
     if (!rest.length) timers.current = [window.setTimeout(end, TRIP_MS)]
     else timers.current = rest.map((l, i) => window.setTimeout(() => { add(l); if (i === rest.length - 1) end() }, (TRIP_MS / rest.length) * (i + 1)))
+  }
+
+  /** Un fichier enregistré peut être la réponse attendue. */
+  function onSave() {
+    keep()
+    if (step?.expects === 'run') answer({ kind: 'run', cmd: '', lines: [], machine: shell.current(machines.current![seat!]!) })
   }
 
   function onVisit({ ip, route, flag }: Response) {
@@ -166,6 +179,7 @@ export function App() {
     setProgress(start(newSeed()))
     // shortcut: les fichiers créés repartent à zéro avec les nouvelles adresses, à garder quand une mission s'étalera sur plusieurs parties.
     machines.current = {}
+    setMap(false)
     setLogs({})
     if (seat !== 'poste') setSeat(null)
     setLooking(null)
@@ -184,7 +198,9 @@ export function App() {
   const known = (id: string) => !!world.plan?.[id] || mission.steps.every((s, i) => s.target !== id || i < progress.step)
   const places = [...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: world.plan?.[d.id] ?? d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }]
 
-  const machine = seat && (machines.current[seat] ??= shell.create(world.net, seat))
+  const machine = seat && (machines.current[seat] ??= boot(mission, world, machines.current, [seat])[seat]!)
+  /** Assis là où l'étape se joue, ou connecté dessus par ssh. */
+  const there = !step?.seat || seat === step.seat || (!!machine && shell.current(machine).device === step.seat)
   const intruder = world.net.devices.some((d) => d.id === 'intrus')
   /** Reste affiché au bilan : on relit ses preuves avec la solution sous les yeux. */
   const file = mission.steps.find((s) => s.board)?.board
@@ -213,12 +229,10 @@ export function App() {
 
   return (
     <>
-    <main data-seat={seat || undefined} inert={showing} data-behind={showing || undefined}>
+    <main data-seat={seat || undefined} inert={showing || map} data-behind={showing || undefined}>
       <header>
         <strong>Quai Neuf</strong>
-        <select aria-label="Mission" value={index} onChange={(e) => play(Number(e.target.value))}>
-          {MISSIONS.map((m, i) => <option key={m.id} value={i} disabled={i > 0 && !m.open && !best[MISSIONS[i - 1]!.id]}>{i + 1}. {m.title}</option>)}
-        </select>
+        <button type="button" className="here" aria-haspopup="dialog" onClick={() => setMap(true)}><span>Niveau {index + 1}</span> {mission.title}</button>
         <span>{total} XP</span>
         <button type="button" aria-label="Changer la taille du texte" onClick={() => setZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length]!)}>Aa</button>
       </header>
@@ -231,7 +245,7 @@ export function App() {
             entries={logs[machine.device] ?? []} mark={progress.hints >= 2 ? step?.mark : undefined}
             beside={step?.expects === 'web'} board={file && <Board file={file} pins={pins} locked={done} onChange={(next) => { setPins(next); setError(null) }} />} pinned={pins.cards.map((c) => c.key)}
             onPin={file && !done ? (key, title) => setPins((p) => (p.cards.some((c) => c.key === key) ? p : { ...p, cards: [...p.cards, { key, title }] })) : undefined}
-            editing={editing} onSave={keep} onEditClose={() => { setEditing(null); keep() }} onRun={onRun} onVisit={onVisit} onLeave={leave}
+            editing={editing} onSave={onSave} onEditClose={() => { setEditing(null); keep() }} onRun={onRun} onVisit={onVisit} onLeave={leave}
           />
         )}
       </div>
@@ -247,17 +261,18 @@ export function App() {
 
       {done ? (
         <section className="ticket" aria-label="Bilan">
-          <div className="brief"><h1>Mission réussie : +{reward(mission, progress)} XP</h1>
+          <div className="brief"><h1>{mission.boss ? 'Défi réussi' : 'Mission réussie'} : +{reward(mission, progress)} XP</h1>
           <dl>{mission.recap.map((r) => <div key={r.term}><dt>{r.term}</dt><dd>{r.text}</dd></div>)}</dl>
           </div>
           <div className="reply"><p className="say">À essayer sur ta VM Ubuntu : <code>{mission.practice}</code></p>
-          <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(index + 1)}>Mission suivante</button>}<button type="button" onClick={() => play(index)}>{file ? 'Refaire l’enquête' : mission.server ? 'Refaire l’opération' : 'Rejouer avec d’autres adresses'}</button></div>
+          <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(index + 1)}>Niveau suivant</button>}<button type="button" onClick={() => play(index)}>{file ? 'Refaire l’enquête' : mission.id === 'porte-b' ? 'Refaire l’opération' : 'Rejouer ce niveau'}</button><button type="button" onClick={() => setMap(true)}>Carte des niveaux</button></div>
         </div>
         </section>
       ) : (
-        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={step?.visit ? null : step?.seat && seat !== step.seat ? (seat ? 'Lève-toi, puis va au serveur.' : 'Clique sur le serveur pour t’y asseoir.') : seat ? null : 'Clique sur ton poste pour t’y asseoir.'} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? seat === step.seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} />
+        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={step?.visit ? null : step?.seat && !there ? (seat ? 'Lève-toi, puis va au serveur.' : 'Clique sur le serveur pour t’y asseoir.') : seat ? null : 'Clique sur ton poste pour t’y asseoir.'} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? there && !!seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} onAnswer={(value) => answer({ kind: 'text', value })} />
       )}
     </main>
+    {map && !showing && <Levels chapters={CHAPTERS} best={best} current={mission.id} onPlay={(id) => play(MISSIONS.findIndex((m) => m.id === id))} onClose={() => setMap(false)} />}
     {showing && <Demo key={demoKey} demo={demo} title={mission.title} onEnd={() => { setWatching(false); if (!watched.includes(demoKey)) setWatched([...watched, demoKey]) }} />}
     </>
   )

@@ -21,7 +21,11 @@ export type Context = {
 export type Run = (ctx: Context) => number | void
 
 /** Mémoire d'un terminal ouvert, hors du contrat car inutile à sauvegarder. */
-type Session = { code: number; previous?: string; /** Fichier ouvert avec sudo nano. */ asRoot?: string }
+type Session = { code: number; previous?: string; /** Fichier ouvert avec sudo nano. */ asRoot?: string
+  /** Question en attente : la prochaine ligne tapée est la réponse. */
+  ask?: { label: string; secret: boolean; answer: (text: string, result: ShellOutput) => void }
+  /** Machine pilotée par ssh, et comment on y est entré. */
+  remote?: { machine: Machine; ip: string } }
 const sessions = new WeakMap<Machine, Session>()
 export function session(m: Machine): Session {
   let s = sessions.get(m)
@@ -96,4 +100,9 @@ export function inputs(ctx: Context, paths: string[]) {
     found.push({ name: p, lines: p === '-' && ctx.stdin ? ctx.stdin : toLines(read(ctx.machine, ctx.user, p)) })
   })
   return found
+}
+
+/** Pose une question au joueur ; `then` reçoit la ligne suivante. */
+export function ask(m: Machine, label: string, secret: boolean, then: (text: string, result: ShellOutput) => void) {
+  session(m).ask = { label, secret, answer: then }
 }

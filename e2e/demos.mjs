@@ -3,12 +3,18 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { createServer } from 'vite'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
 mkdirSync('e2e/out', { recursive: true })
 const browser = await chromium.launch()
 const [width, height] = (process.env.SIZE ?? '1280x720').split('x').map(Number)
-const IDS = ['premier-jour', 'imprimante', 'autre-cote', 'mails', 'intrus', 'enquete-mail', 'porte-b']
+const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
+const { MISSIONS } = await vite.ssrLoadModule('/src/missions/index.ts')
+await vite.close()
+const only = process.argv.slice(2)
+const IDS = MISSIONS.map((m) => m.id)
+const queue = MISSIONS.filter((m) => !only.length || only.includes(m.id)).flatMap((m) => m.demos.map((d) => [m.id, d.step]))
 
 async function watch(mission, step = 0) {
   const page = await (await browser.newContext({ viewport: { width, height } })).newPage()
@@ -38,8 +44,12 @@ async function watch(mission, step = 0) {
   await page.waitForFunction((key) => JSON.parse(localStorage['quai-neuf:v1']).demos.includes(key), `${mission}:${step}`)
   await page.getByRole('button', { name: 'Revoir la démo' }).waitFor()
   assert.deepEqual(problems, [])
+  await page.context().close()
 }
 
-await Promise.all([...IDS.map((id) => watch(id)), ...[1, 2, 3].map((step) => watch('porte-b', step))])
+const count = queue.length
+await Promise.all(Array.from({ length: 5 }, async () => {
+  for (let next = queue.shift(); next; next = queue.shift()) await watch(...next)
+}))
 await browser.close()
-console.log('Démonstrations : toutes regardées jusqu’au bout.')
+console.log(`${count} démonstrations regardées jusqu’au bout.`)

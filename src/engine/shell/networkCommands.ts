@@ -1,9 +1,10 @@
 import { HOST, log } from '../../sites/amarre'
-import { request } from '../http'
+import { blocked, fromHosts, openPorts, processes, SERVICES as SYSTEM, serviceOf } from '../host'
+import { hasDns, request } from '../http'
 import { deviceById, isIp, route, type Network } from '../network'
 import { run } from '../terminal'
 import { options, print, toLines, toText, usage, type Context, type Run } from './context'
-import { fail, get, messageOf, write } from './files'
+import { fail, write } from './files'
 
 const UNKNOWN = 'Nom ou service inconnu'
 
@@ -15,20 +16,17 @@ function dns(net: Network, host: string): string | null {
 const nameOf = (net: Network, ip: string) => Object.entries(net.dns ?? {}).find(([, a]) => a === ip)?.[0]
 
 /** Adresse d'un nom comme le fait Ubuntu : /etc/hosts d'abord, puis le DNS. */
-function address({ machine, net }: Context, host: string): string | null {
+export function address({ machine, net }: Context, host: string): string | null {
   if (isIp(host)) return host
-  let hosts = ''
-  try {
-    const node = get(machine, 'root', '/etc/hosts')
-    if (node.type === 'file') hosts = node.content
-  } catch (e) {
-    messageOf(e)
-  }
-  for (const line of hosts.split('\n')) {
-    const [ip = '', ...names] = line.replace(/#.*/, '').trim().split(/\s+/)
-    if (isIp(ip) && names.some((n) => n.toLowerCase() === host.toLowerCase())) return ip
-  }
-  return dns(net, host)
+  const local = fromHosts(machine, host)
+  if (local) return local
+  return hasDns(net, machine.device) ? dns(net, host) : null
+}
+/** Le serveur DNS ne répond pas : nslookup, dig et host le disent chacun ainsi. */
+function silent(ctx: Context) {
+  if (hasDns(ctx.net, ctx.machine.device)) return false
+  print(ctx, [';; communications error: timed out', ';; no servers could be reached'])
+  return true
 }
 /** 127.x.x.x désigne la machine elle-même : le moteur la connaît par sa carte réseau. */
 const reach = ({ machine, net }: Context, ip: string) => (ip.startsWith('127.') ? deviceById(net, machine.device).nics[0]!.ip : ip)
@@ -94,15 +92,23 @@ const traceroute: Run = (ctx) => {
 
 const ss: Run = (ctx) => {
   const { on } = options(ctx, 'tulnpa')
-  const ports = on.has('u') && !on.has('t') ? [] : (deviceById(ctx.net, ctx.machine.device).ports ?? [])
-  const row = (...cells: string[]) => cells.map((c, i) => c.padEnd([8, 8, 8, 20, 0][i]!)).join('')
-  print(ctx, [row('State', 'Recv-Q', 'Send-Q', 'Local Address:Port', 'Peer Address:Port'), ...ports.map((p) => row('LISTEN', '0', '128', `0.0.0.0:${p}`, '0.0.0.0:*'))])
+  const ports = on.has('u') && !on.has('t') ? [] : openPorts(ctx.net, ctx.machine.device)
+  // Sans root, le vrai ss ne dit pas quel programme écoute.
+  const owner = (port: number) => {
+    const running = processes(ctx.machine)
+    const name = SYSTEM[serviceOf(port) ?? '']?.process
+    const p = running.find((p) => p.port === port || (name && p.cmd.includes(name)))
+    return on.has('p') && ctx.user === 'root' && p ? `users:(("${name ?? p.cmd.split(' ')[0]!.split('/').at(-1)}",pid=${p.pid},fd=3))` : ''
+  }
+  const row = (...cells: string[]) => cells.map((c, i) => c.padEnd([8, 8, 8, 20, 19, 0][i]!)).join('').trimEnd()
+  print(ctx, [row('State', 'Recv-Q', 'Send-Q', 'Local Address:Port', 'Peer Address:Port', on.has('p') ? 'Process' : ''), ...ports.map((p) => row('LISTEN', '0', '128', `0.0.0.0:${p}`, '0.0.0.0:*', owner(p)))])
 }
 
 const reverse = (ip: string) => `${ip.split('.').reverse().join('.')}.in-addr.arpa`
 
 const nslookup: Run = (ctx) => {
   const host = ctx.args[0] ?? usage('il manque un nom')
+  if (silent(ctx)) return 1
   const found = isIp(host) ? nameOf(ctx.net, host) : dns(ctx.net, host)
   if (!found) {
     print(ctx, ['Server:\t\t127.0.0.53', 'Address:\t127.0.0.53#53', '', `** server can't find ${isIp(host) ? reverse(host) : host}: NXDOMAIN`])
@@ -114,6 +120,7 @@ const nslookup: Run = (ctx) => {
 
 const host: Run = (ctx) => {
   const asked = ctx.args[0] ?? usage('il manque un nom')
+  if (silent(ctx)) return 1
   const found = isIp(asked) ? nameOf(ctx.net, asked) : dns(ctx.net, asked)
   const shown = isIp(asked) ? reverse(asked) : asked
   print(ctx, [!found ? `Host ${shown} not found: 3(NXDOMAIN)` : isIp(asked) ? `${shown} domain name pointer ${found}.` : `${asked} has address ${found}`])
@@ -124,6 +131,7 @@ const dig: Run = (ctx) => {
   const words = ctx.args.filter((a) => !a.startsWith('+') && !a.startsWith('@') && a.toUpperCase() !== 'A')
   const asked = words[0] ?? usage('il manque un nom')
   if (words.length > 1) usage('ici, dig ne lit que les adresses (type A) d’un seul nom')
+  if (silent(ctx)) return 9
   const found = dns(ctx.net, asked)
   if (ctx.args.includes('+short')) return print(ctx, found ? [found] : [])
   print(ctx, [
@@ -151,6 +159,7 @@ const curl: Run = (ctx) => {
   const usual = secure ? 443 : 80
   const cannot = (why: string) => fail(`(7) Failed to connect to ${name} port ${port ?? usual}: ${why}`)
   if (page.error === 'unreachable') cannot('No route to host')
+  if (page.error === 'timeout') cannot('Connection timed out')
   // Le web du jeu n'écoute que sur 80 et 443.
   if (page.error || (port && Number(port) !== usual)) cannot('Connection refused')
   // Sans -L, curl s'arrête à la redirection, comme en vrai.
@@ -183,7 +192,7 @@ const whois: Run = (ctx) => {
   ])
 }
 
-const SERVICES: Record<number, [string, string]> = { 22: ['ssh', 'OpenSSH 9.6p1'], 80: ['http', 'nginx 1.24.0'], 443: ['https', 'nginx 1.24.0'], 143: ['imap', 'Dovecot'], 993: ['imaps', 'Dovecot'], 25: ['smtp', 'Postfix'] }
+const KNOWN: Record<number, [string, string]> = { 21: ['ftp', 'vsftpd 3.0.5'], 23: ['telnet', 'Linux telnetd'], 587: ['submission', 'Postfix'], 3306: ['mysql', 'MySQL 8.0.39'], 22: ['ssh', 'OpenSSH 9.6p1'], 80: ['http', 'nginx 1.24.0'], 443: ['https', 'nginx 1.24.0'], 143: ['imap', 'Dovecot'], 993: ['imaps', 'Dovecot'], 25: ['smtp', 'Postfix'] }
 
 const nmap: Run = (ctx) => {
   const { on, values, rest } = options(ctx, 'sVSTPnFA', 'p')
@@ -198,13 +207,18 @@ const nmap: Run = (ctx) => {
   const wanted = values.get('p')
   if (wanted && !/^(-|\d+(-\d+)?(,\d+(-\d+)?)*)$/.test(wanted)) usage('-p attend des ports, comme -p 22,80')
   const inside = (port: number) => !wanted || wanted === '-' || wanted.split(',').some((r) => { const [a = 0, b = a] = r.split('-').map(Number); return port >= a && port <= b })
-  const open = (deviceById(ctx.net, trip.path.at(-1)!).ports ?? []).filter(inside)
+  const id = trip.path.at(-1)!
+  const from = deviceById(ctx.net, ctx.machine.device).nics[0]!.ip
+  const open = openPorts(ctx.net, id).filter((p) => inside(p) && !blocked(ctx.net, id, from, p)).sort((a, b) => a - b)
+  // Un pare-feu qui jette les paquets rend un port « filtered » : ni ouvert, ni fermé, juste muet.
+  const muted = blocked(ctx.net, id, from, 9)
   const versions = on.has('V') || on.has('A')
   print(ctx, [
     'Starting Nmap 7.94',
     `Nmap scan report for ${host} (${ip})`,
     'Host is up (0.00052s latency).',
-    ...(open.length ? [`PORT     STATE SERVICE${versions ? ' VERSION' : ''}`, ...open.map((p) => `${`${p}/tcp`.padEnd(8)} open  ${(SERVICES[p]?.[0] ?? 'unknown').padEnd(versions ? 7 : 0)}${versions ? ` ${SERVICES[p]?.[1] ?? ''}` : ''}`)] : ['All scanned ports are closed']),
+    ...(open.length ? [`PORT     STATE SERVICE${versions ? ' VERSION' : ''}`, ...open.map((p) => `${`${p}/tcp`.padEnd(8)} open  ${(KNOWN[p]?.[0] ?? 'unknown').padEnd(versions ? 7 : 0)}${versions ? ` ${KNOWN[p]?.[1] ?? ''}` : ''}`)] : []),
+    ...(muted ? ['Not shown: other ports filtered (no-response)'] : open.length ? [] : ['All scanned ports are closed']),
     '', 'Nmap done: 1 IP address (1 host up) scanned',
   ])
   // Chercher les versions interroge le site avec des pages qui n'existent pas : ça se voit dans ses logs.

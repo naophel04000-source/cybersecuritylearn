@@ -1,3 +1,4 @@
+import type { Proc } from './host'
 import type { Response } from './http'
 import type { Network } from './network'
 import type { Output } from './terminal'
@@ -17,6 +18,13 @@ export type Machine = {
   history: string[]
   /** Adresses déjà jointes : remplit la table ARP. */
   contacted: string[]
+  /** Services arrêtés ou relancés par le joueur, avec la configuration lue au démarrage. */
+  services?: Record<string, { on: boolean; enabled: boolean; conf?: string }>
+  /** Configuration lue au premier démarrage, avant toute modification. */
+  boot?: Record<string, string>
+  /** Ports des services installés, et processus ajoutés par la mission. */
+  listens?: number[]
+  procs?: Proc[]
 }
 
 export type ShellOutput = Output & {
@@ -36,6 +44,10 @@ export type Shell = {
   /** Complétion par Tab : la ligne complétée, et les possibilités s'il y en a plusieurs. */
   complete: (machine: Machine, input: string) => { value: string; options: string[] }
   prompt: (machine: Machine) => string
+  /** Vrai quand la prochaine ligne est un mot de passe : elle ne s'affiche pas. */
+  secret: (machine: Machine) => boolean
+  /** La machine que ce terminal pilote : une autre après `ssh`. */
+  current: (machine: Machine) => Machine
   readFile: (machine: Machine, path: string) => string | null
   /** Renvoie un message d'erreur, ou null si c'est écrit. */
   writeFile: (machine: Machine, path: string, content: string) => string | null

@@ -17,6 +17,9 @@ export const intranet: Site = {
 </ul>
 <p><a href="/annuaire">Annuaire</a> · <a href="http://router.quai9.lan/">État du router</a></p>
 `,
+  '/paie': { status: 403, html: `${style}\n<h1>403 : accès refusé</h1>\n<p>Cette page est réservée à la comptabilité.</p>\n<p><a href="/">Retour</a></p>\n` },
+  '/contacts': { status: 302, html: '', to: '/annuaire' },
+  '/stock': { status: 500, html: `${style}\n<h1>500 : erreur du serveur</h1>\n<p>Le programme du stock s’est arrêté.</p>\n<p><a href="/">Retour</a></p>\n` },
   '/annuaire': `${style}
 <h1>Annuaire</h1>
 <table>

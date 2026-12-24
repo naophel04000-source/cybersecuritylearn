@@ -1,3 +1,4 @@
+import type { Demo } from '../missions/demo'
 import type { Machine } from './machine'
 import type { Network } from './network'
 import type { Mark } from './terminal'
@@ -15,6 +16,12 @@ export type Answer =
   | { kind: 'output'; lines: string[] }
   | { kind: 'disk'; server: Machine }
   | { kind: 'case'; links: Record<string, string> }
+  | { kind: 'text'; value: string }
+  | Run
+/** Une commande vient de tourner, ou un fichier d'être enregistré (`cmd` vide). `machine` : celle qui a répondu, même par ssh. */
+export type Run = { kind: 'run'; cmd: string; lines: string[]; machine: Machine }
+/** Un geste de la solution : une ligne tapée, ou un fichier modifié dans nano. */
+export type Move = string | { path: string; edit: (text: string) => string }
 
 export type Step = {
   say: string
@@ -43,9 +50,13 @@ export type Step = {
   noisy?: boolean
   /** Coût d'une réponse fausse, pour les formats sans guidage. */
   miss?: number
-  /** Renvoie null si c'est juste, sinon ce qui cloche. */
+  /** Bouton d'une étape « disk ». */
+  action?: string
+  /** Renvoie null si c'est juste, sinon ce qui cloche. Une chaîne vide : rien à dire, le joueur explore. */
   check: (answer: Answer, world: World) => string | null
-  solution: (world: World) => Answer
+  solution?: (world: World) => Answer
+  /** Ce qu'il faut taper pour réussir. Les tests le jouent vraiment, à la place de `solution`. */
+  solve?: (world: World) => Move[]
 }
 
 export type Clue = { id: string; text: string }
@@ -57,8 +68,13 @@ export type Mission = {
   xp: number
   /** Jouable sans avoir réussi la mission précédente. */
   open?: boolean
-  /** Le site attaqué tourne sur le disque du serveur. */
+  /** Le disque du serveur compte dès le début : site attaqué, pare-feu, journaux. */
   server?: boolean
+  /** Défi de fin de chapitre : plusieurs problèmes, moins de guidage. */
+  boss?: boolean
+  /** Prépare le disque d'un ordinateur à sa création. */
+  setup?: (machine: Machine, world: World) => void
+  demos?: Demo[]
   /** Le monde peut changer selon l'étape atteinte (panne réparée, intrus isolé). */
   build: (seed: number, step: number) => World
   steps: Step[]
@@ -82,6 +98,7 @@ export function submit(m: Mission, p: Progress, world: World, answer: Answer): {
   const step = m.steps[p.step]
   if (!step || step.expects !== answer.kind) return { progress: p, error: null }
   const error = step.check(answer, world)
+  if (error === '') return { progress: p, error: null }
   if (error) return step.miss ? { progress: { ...p, spent: p.spent + step.miss }, error: `${error} (−${step.miss} XP)` } : { progress: p, error }
   return { progress: { ...p, step: p.step + 1, hints: 0 }, error }
 }

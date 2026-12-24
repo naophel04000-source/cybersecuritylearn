@@ -1,5 +1,6 @@
 import type { Machine, Shell, ShellOutput } from '../machine'
 import type { Network } from '../network'
+import { readRoot, tick } from '../host'
 import { ELSEWHERE, type Line } from '../terminal'
 import { error, options, print, session, toLines, toText, usage, UsageError, type Context, type Run } from './context'
 import { create, userOf } from './disk'
@@ -7,6 +8,7 @@ import { FILE_COMMANDS } from './fileCommands'
 import { can, fail, get, isDir, join, list, locate, messageOf, namesIn, read, write } from './files'
 import { MANUAL } from './manual'
 import { NETWORK_COMMANDS } from './networkCommands'
+import { cutOff, SERVER_COMMANDS } from './serverCommands'
 import { expand, glob, parse, type Command, type Pipeline } from './parse'
 
 const HISTORY_MAX = 500
@@ -16,7 +18,7 @@ const ABSENT: Record<string, string> = {
   vi: 'Ici, l’éditeur est nano.', vim: 'Ici, l’éditeur est nano.', emacs: 'Ici, l’éditeur est nano.',
   less: 'Pour lire un fichier : cat, head ou tail', more: 'Pour lire un fichier : cat, head ou tail',
   wget: 'Pour télécharger une page : curl -o <fichier> <adresse>', su: 'Pour passer root : sudo -i',
-  apt: 'Rien à installer ici. Tape help pour voir les commandes.', ssh: 'Pas encore disponible ici.',
+  apt: 'Rien à installer ici. Tape help pour voir les commandes.',
 }
 
 const man: Run = (ctx) => {
@@ -36,6 +38,14 @@ const sudo: Run = (ctx) => {
   const { machine } = ctx
   const [name, ...args] = ctx.args
   if (!name) return usage('il manque la commande à lancer')
+  if (name === '-u') {
+    // Agir comme un autre compte : la façon la plus simple de vérifier ce qu'il peut lire.
+    const [user = '', program, ...rest] = args
+    if (!program) return usage('sudo -u attend un utilisateur, puis une commande')
+    if (!readRoot(machine, '/etc/passwd').split('\n').some((l) => l.startsWith(`${user}:`))) return error(ctx, `sudo: utilisateur inconnu : ${user}`)
+    Object.assign(ctx, { user, name: program, args: rest })
+    return launch(ctx)
+  }
   if (['-i', '-s', 'su'].includes(name)) {
     machine.user = 'root'
     if (name !== '-s') machine.cwd = '/root'
@@ -49,7 +59,7 @@ const sudo: Run = (ctx) => {
 }
 
 const exit: Run = ({ machine, result }) => {
-  const user = userOf(machine.device)
+  const user = Object.hasOwn(machine, 'root') ? userOf(machine.device) : machine.home === '/root' && machine.user === 'root' ? 'root' : userOf(machine.device)
   if (machine.user === user) result.exit = true
   else Object.assign(machine, { user, home: `/home/${user}`, cwd: `/home/${user}` })
 }
@@ -57,6 +67,7 @@ const exit: Run = ({ machine, result }) => {
 const COMMANDS = new Map<string, Run>(Object.entries({
   ...FILE_COMMANDS,
   ...NETWORK_COMMANDS,
+  ...SERVER_COMMANDS,
   man, help, aide: help, sudo, exit, logout: exit,
   whoami: (ctx) => print(ctx, [ctx.user]),
   id: (ctx) => print(ctx, [ctx.user === 'root' ? 'uid=0(root) gid=0(root) groupes=0(root)' : `uid=1000(${ctx.user}) gid=1000(${ctx.user}) groupes=1000(${ctx.user}),27(sudo)`]),
@@ -188,8 +199,35 @@ function matches(m: Machine, pattern: string): string[] {
   return found.filter((p) => p && (!folder || isDir(m, m.user, p))).map((p) => (folder || p === '/' ? p : p.slice(0, -1)))
 }
 
-function execute(m: Machine, net: Network, input: string): ShellOutput {
+/** La machine au bout de la connexion ssh, ou celle devant laquelle on est assis. */
+const current = (m: Machine): Machine => (session(m).remote ? current(session(m).remote!.machine) : m)
+/** La machine depuis laquelle la dernière connexion a été ouverte. */
+const origin = (m: Machine): Machine => (session(m).remote && session(session(m).remote!.machine).remote ? origin(session(m).remote!.machine) : m)
+
+function execute(seat: Machine, net: Network, input: string): ShellOutput {
   const result: ShellOutput = { lines: [] }
+  const m = current(seat)
+  tick(m)
+  const { ask } = session(m)
+  if (ask) {
+    session(m).ask = undefined
+    ask.answer(input, result)
+  } else runLine(m, net, input, result)
+  const from = origin(seat)
+  const { remote } = session(from)
+  if (!remote) return result
+  if (result.exit) {
+    session(from).remote = undefined
+    result.exit = false
+    result.lines.push({ text: `Connection to ${remote.ip} closed.` })
+  } else if (cutOff({ net, machine: from })) {
+    session(from).remote = undefined
+    result.lines.push({ text: 'client_loop: send disconnect: Broken pipe', tone: 'error' }, { text: 'Connexion coupée. Répare depuis le serveur lui-même.', tone: 'help' })
+  }
+  return result
+}
+
+function runLine(m: Machine, net: Network, input: string, result: ShellOutput): ShellOutput {
   if (!input.trim()) return result
   m.history.push(input.trim())
   if (m.history.length > HISTORY_MAX) m.history.shift()
@@ -198,7 +236,8 @@ function execute(m: Machine, net: Network, input: string): ShellOutput {
     pipelines = parse(input)
   } catch (e) {
     session(m).code = 2
-    return { lines: [{ text: messageOf(e), tone: 'error' }] }
+    result.lines.push({ text: messageOf(e), tone: 'error' })
+    return result
   }
   for (const { when, commands } of pipelines) {
     const { code } = session(m)
@@ -213,7 +252,8 @@ function execute(m: Machine, net: Network, input: string): ShellOutput {
   return result
 }
 
-function complete(m: Machine, input: string) {
+function complete(seat: Machine, input: string) {
+  const m = current(seat)
   const typed = input.match(/(?:\\[\s\S]|[^\s\\|;&<>])*$/)![0]
   const start = input.slice(0, input.length - typed.length)
   const before = start.split(/[|;&]/).at(-1)!.trim().split(/\s+/).filter((w) => w && w !== 'sudo')
@@ -258,11 +298,17 @@ export const shell: Shell = {
   create,
   execute,
   complete,
-  prompt: (m) => {
+  current,
+  secret: (m) => !!session(current(m)).ask?.secret,
+  prompt: (seat) => {
+    const m = current(seat)
+    const { ask } = session(m)
+    if (ask) return ask.label
     const inHome = m.cwd === m.home || m.cwd.startsWith(`${m.home}/`)
     return `${m.user}@${m.hostname}:${inHome ? `~${m.cwd.slice(m.home.length)}` : m.cwd}${m.user === 'root' ? '#' : '$'} `
   },
-  readFile: (m, path) => {
+  readFile: (seat, path) => {
+    const m = current(seat)
     try {
       return read(m, editor(m, path), path)
     } catch (e) {
@@ -270,7 +316,8 @@ export const shell: Shell = {
       return null
     }
   },
-  writeFile: (m, path, content) => {
+  writeFile: (seat, path, content) => {
+    const m = current(seat)
     try {
       write(m, editor(m, path), path, content)
       return null

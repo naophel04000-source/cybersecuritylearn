@@ -33,6 +33,7 @@ const WHOIS = { key: '$ whois regate-port.example', title: 'whois regate-port.ex
 
 /** Dépose les fichiers de la cantine sur le serveur de l'exemple. */
 function cantine(m: Machine) {
+  if (m.device !== 'serveur') return
   const www = get(m, 'root', '/var/www')
   if (www.type === 'dir') www.entries.cantine = dir({ 'menu.php': file(LEAKY, 'admin'), essais: dir({ 'vieux-menu.sql': file('-- Ancienne copie du menu\n', 'admin') }, 'admin') }, 'admin')
 }

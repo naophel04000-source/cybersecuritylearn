@@ -74,6 +74,7 @@ function toUrl(input: string) {
 const problem = (r: Response, host: string) =>
   r.error === 'dns' ? ['Nom introuvable', `Le DNS ne connaît pas ${host}.`, 'Vérifie l’adresse.']
     : r.error === 'unreachable' ? ['Site injoignable', `${host} ne répond pas.`, 'Le paquet s’est arrêté en route.']
+      : r.error === 'timeout' ? ['Délai dépassé', `${host} reste muet.`, 'Un pare-feu bloque peut-être ce port.']
       : ['Connexion refusée', `${host} est là, mais son port ${r.url.startsWith('https') ? 443 : 80} est fermé.`, '']
 
 type Props = { net: Network; device: string; onVisit: (r: Response) => void; onFocus: () => void; pinned: string[]; onPin?: (key: string, title: string) => void; /** Démonstration : page imposée, à la place de la navigation. */ demo?: { page: Page | null } & Guide }
@@ -112,7 +113,7 @@ export function Browser({ net, device, onVisit, onFocus, pinned, onPin, demo }: 
 
   const [title, what, hint] = nav.res?.error ? problem(nav.res, url.replace(/^https?:\/\/|[/?#].*$/g, '')) : []
   const page = url.replace(/^https?:\/\/|[?#].*$/g, '')
-  const links = [...(net.server ? [{ name: 'Amarre 3', url: `http://${HOST}/` }] : []), ...BOOKMARKS].map((b) => (
+  const links = [...(net.server && net.dns?.[HOST] ? [{ name: 'Amarre 3', url: `http://${HOST}/` }] : []), ...BOOKMARKS].map((b) => (
     <button key={b.url} type="button" onClick={() => visit(b.url)}><b>{b.name}</b>{!nav.res && <span>{new URL(b.url).host}</span>}</button>
   ))
 

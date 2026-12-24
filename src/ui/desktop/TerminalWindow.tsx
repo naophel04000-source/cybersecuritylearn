@@ -4,7 +4,7 @@ import { Icon } from './icons'
 import type { Line } from '../../engine/terminal'
 
 export type Entry = Line & { prompt?: boolean }
-type Props = { machine: Machine; shell: Shell; entries: Entry[]; mark?: string; busy: boolean; pinned: string[]; onRun: (cmd: string) => void; onPin?: (key: string, title: string) => void; /** Démonstration : commande en cours de frappe, et bout de texte à lire. */ demo?: { typing: string; mark?: string } }
+type Props = { machine: Machine; shell: Shell; entries: Entry[]; mark?: string; busy: boolean; pinned: string[]; onRun: (cmd: string) => void; onPin?: (key: string, title: string) => void; /** Démonstration : commande en cours de frappe, et bout de texte à lire. */ demo?: { typing: string; prompt?: string; mark?: string } }
 
 export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, onRun, onPin, demo }: Props) {
   const [value, setValue] = useState('')
@@ -46,7 +46,7 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, on
       e.preventDefault()
       const depth = Math.max(0, Math.min(machine.history.length, back + (e.key === 'ArrowUp' ? 1 : -1)))
       edit(machine.history.at(-depth || machine.history.length) ?? '', depth)
-    } else if (e.key === 'Tab' && !e.shiftKey && value) {
+    } else if (e.key === 'Tab' && !e.shiftKey && value && !shell.secret(machine)) {
       e.preventDefault()
       const found = shell.complete(machine, value)
       edit(found.value)
@@ -80,8 +80,8 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, on
           onRun(value)
         }}
       >
-        <label htmlFor="cmd">{shell.prompt(machine)}</label>
-        {demo ? <span className="typed">{demo.typing}</span> : <input id="cmd" ref={input} data-focus value={value} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => edit(e.target.value)} onKeyDown={onKeyDown} />}
+        <label htmlFor="cmd">{demo?.prompt ?? shell.prompt(machine)}</label>
+        {demo ? <span className="typed">{demo.typing}</span> : <input id="cmd" ref={input} type={shell.secret(machine) ? 'password' : 'text'} data-secret={shell.secret(machine) || undefined} data-focus value={value} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => edit(e.target.value)} onKeyDown={onKeyDown} />}
       </form>
       {options.length > 0 && <pre className="d-options">{options.join('   ')}</pre>}
     </div>

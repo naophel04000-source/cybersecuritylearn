@@ -34,7 +34,7 @@ type Props = {
   onVisit: (r: Response) => void
   onLeave: () => void
   /** Démonstration : ce que tapent et lisent les mains d'Inès, et la fenêtre où ça se passe. */
-  demo?: Guide & { typing: string; page: Page | null; front: string | null }
+  demo?: Guide & { typing: string; prompt?: string; page: Page | null; front: string | null }
 }
 type Win = { id: string; rect: Rect; z: number; min?: boolean; max?: boolean; /** Déplacée par le joueur : l'écran qui change ne la range plus. */ moved?: boolean }
 

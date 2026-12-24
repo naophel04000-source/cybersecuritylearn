@@ -1,6 +1,7 @@
 import type { FileNode, Machine } from '../machine'
 import { deviceById, type Network } from '../network'
 import { HOST, install } from '../../sites/amarre'
+import { setPassword } from '../host'
 import { dir, file } from './files'
 
 /** Compte normal de chaque machine : celui qu'on retrouve en quittant root. */
@@ -42,6 +43,9 @@ function accessLog(tech: string) {
   return hits.map(([ip, time, path, status, size, agent]) => `${ip} - - [12/Jan/2026:${time} +0100] "GET ${path} HTTP/1.1" ${status} ${size} "-" "${agent}"\n`).join('')
 }
 
+/** Mot de passe du compte admin du serveur, donné au joueur par la mission SSH. */
+export const ADMIN = 'Grue-Bleue-42'
+
 const NOTES = `Pense-bête
 - Mon adresse : ip a
 - Ma sortie vers les autres réseaux : ip route
@@ -64,6 +68,12 @@ router;router;local technique
 `
 const BASHRC = `# Lu par bash à chaque ouverture du terminal.
 # Un nom qui commence par un point est caché : ls -a le montre.
+`
+const SSHD = `# Réglages du serveur SSH. À relire avec : sudo systemctl restart ssh
+Port 22
+PermitRootLogin yes
+PasswordAuthentication yes
+PubkeyAuthentication yes
 `
 const INDEX = `<!DOCTYPE html>
 <html lang="fr">
@@ -118,6 +128,9 @@ export function create(net: Network, device: string): Machine {
             ].join('\n'),
             'root',
           ),
+          ssh: dir({ sshd_config: file(SSHD, 'root') }, 'root'),
+          default: dir({ ufw: file('DEFAULT_INPUT_POLICY="DROP"\nDEFAULT_OUTPUT_POLICY="ACCEPT"\n', 'root') }, 'root'),
+          ufw: dir({ 'ufw.conf': file('ENABLED=no\nLOGLEVEL=low\n', 'root'), 'user.rules': file('*filter\nCOMMIT\n', 'root', 0o640) }, 'root'),
           'resolv.conf': file('nameserver 127.0.0.53\nsearch quai9.lan\n', 'root'),
           shadow: file(`root:*:20465:0:99999:7:::\n${user}:!:20465:0:99999:7:::\n`, 'root', 0o640),
         },
@@ -131,5 +144,7 @@ export function create(net: Network, device: string): Machine {
     },
     'root',
   )
-  return { device, hostname, user, home, cwd: home, root, history: [], contacted: [] }
+  const machine: Machine = { device, hostname, user, home, cwd: home, root, history: [], contacted: [], services: {}, procs: [], listens: deviceById(net, device).ports ?? [] }
+  if (device === 'serveur') setPassword(machine, 'admin', ADMIN)
+  return machine
 }
