@@ -232,10 +232,13 @@ const find: Run = (ctx) => {
   const tests: ((path: string, node: FileNode) => boolean)[] = []
   for (let i = at < 0 ? ctx.args.length : at; i < ctx.args.length; i += 2) {
     const [key, value] = [ctx.args[i]!, ctx.args[i + 1]]
-    if (!['-name', '-iname', '-type'].includes(key)) usage(`option non reconnue « ${key} »`)
+    if (!['-name', '-iname', '-type', '-user', '-perm'].includes(key)) usage(`option non reconnue « ${key} »`)
     if (value === undefined) return usage(`il manque une valeur après ${key}`)
     if (key === '-name') tests.push((p) => glob(value, baseName(p) || '/'))
     else if (key === '-iname') tests.push((p) => glob(value.toLowerCase(), baseName(p).toLowerCase() || '/'))
+    else if (key === '-user') tests.push((_, node) => node.owner === value)
+    // « -002 » : au moins ces droits. « 644 » : exactement ceux-là.
+    else if (key === '-perm') tests.push((_, node) => (/^-[0-7]+$/.test(value) ? (node.mode & parseInt(value.slice(1), 8)) === parseInt(value.slice(1), 8) : /^[0-7]+$/.test(value) ? (node.mode & 0o7777) === parseInt(value, 8) : usage('-perm attend des chiffres, comme -002')))
     else if (value === 'f' || value === 'd') tests.push((_, node) => (node.type === 'dir') === (value === 'd'))
     else usage('-type attend f (fichier) ou d (dossier)')
   }

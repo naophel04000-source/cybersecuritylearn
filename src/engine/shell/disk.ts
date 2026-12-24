@@ -139,7 +139,7 @@ export function create(net: Network, device: string): Machine {
       home: dir({ [user]: dir({ '.bashrc': file(BASHRC, user), ...mine }, user, 0o750) }, 'root'),
       root: dir({}, 'root', 0o700),
       tmp: dir({}, 'root', 0o1777),
-      usr: dir({ bin: dir({}, 'root') }, 'root'),
+      usr: dir({ bin: dir({}, 'root'), local: dir({ bin: dir({}, 'root') }, 'root') }, 'root'),
       var: dir({ log: dir(log, 'root'), ...(app && { lib: app.lib }), ...(device === 'serveur' && { www: dir({ html: dir({ 'index.html': file(INDEX, 'root') }, 'root'), ...(app && { amarre: app.www }) }, 'root') }) }, 'root'),
     },
     'root',

@@ -328,7 +328,9 @@ const deluser: Run = (ctx) => {
   const { machine: m } = ctx
   const user = ctx.args.find((a) => !a.startsWith('-')) ?? usage('il manque un nom d’utilisateur')
   const account = accountsOf(m).find((a) => a.name === user) ?? fail(`l’utilisateur « ${user} » n’existe pas`)
-  if (account.uid < 1000 || user === m.user) fail(`refus de supprimer « ${user} » : ce compte sert au système`)
+  // Un compte au numéro 0 est root : les vrais outils refusent, sauf si on insiste.
+  if (account.uid === 0 && user !== 'root' && !ctx.args.includes('-f')) fail(`user ${user} is currently used by process 1. Avec userdel, -f force la suppression`)
+  if (user === 'root' || user === m.user || (account.uid && account.uid < 1000)) fail(`refus de supprimer « ${user} » : ce compte sert au système`)
   for (const path of ['/etc/passwd', '/etc/shadow']) write(m, 'root', path, readRoot(m, path).split('\n').filter((l) => !l.startsWith(`${user}:`)).join('\n'))
   print(ctx, [`info: Removing user \`${user}' ...`])
 }

@@ -16,7 +16,8 @@ const rich = (s: Step) => [s.say, s.goal, ...s.hints].join(' ')
 const copy = (hosts: Record<string, Machine>): Record<string, Machine> => JSON.parse(JSON.stringify(hosts), (k, v) => (k === 'entries' && v ? Object.assign(Object.create(null), v) : v))
 
 /** Joue une mission comme un joueur parfait : commandes tapées pour de vrai, disques gardés d'une étape à l'autre. */
-function play(m: Mission, seed: number, look?: (step: Step, w: World, machine: Machine, failed: boolean) => void) {
+type Trial = { hosts: Record<string, Machine>; device: string }
+function play(m: Mission, seed: number, look?: (step: Step, w: World, trials: Trial[], failed: boolean) => void) {
   let p = start(seed)
   const hosts: Record<string, Machine> = {}
   for (const step of m.steps) {
@@ -32,7 +33,7 @@ function play(m: Mission, seed: number, look?: (step: Step, w: World, machine: M
       const seen: string[] = []
       const at = p.step
       let error: string | null = null
-      const before = copy(hosts)
+      const trials = [{ hosts: copy(hosts), device: shell.current(machine).device }]
       let failed = false
       for (const move of step.solve(w)) {
         expect(p.step, `${step.goal} : réussi avant la fin de la solution`).toBe(at)
@@ -52,8 +53,8 @@ function play(m: Mission, seed: number, look?: (step: Step, w: World, machine: M
       if (step.expects === 'run') expect(p.step, `${step.goal} → ${error} ${seen.slice(-3).join(' / ')}`).toBe(at + 1)
       // La réponse à taper doit être visible à l'écran.
       if (answer?.kind === 'text') expect(seen.join('\n').toLowerCase(), step.goal).toContain(answer.value.toLowerCase())
-      look?.(step, { ...w, net: { ...w.net, hosts: before } }, before[shell.current(machine).device]!, failed)
-    } else look?.(step, w, machine, false)
+      look?.(step, w, [...trials, { hosts: copy(hosts), device: shell.current(machine).device }], failed)
+    } else look?.(step, w, [{ hosts: copy(hosts), device: shell.current(machine).device }], false)
     if (step.expects === 'run') continue
     answer = step.solution!(w)
     expect(answer.kind).toBe(step.expects)
@@ -92,13 +93,17 @@ describe.each(MISSIONS)('mission $title', (m) => {
     expect(m.recap.length).toBeLessThanOrEqual(3)
   })
   it('ne conseille que des commandes qui marchent', () => {
-    play(m, 7, (s, w, machine, failed) => {
+    play(m, 7, (s, w, trials, failed) => {
       if (failed) return // L'étape montre justement une erreur.
       for (const [, cmd] of rich(s).matchAll(/`((?:sudo |[a-z][\w-]* )[^`<…]+)`/g)) {
         // « grep -r » seul est un morceau de commande ; dans un défi, le premier essai doit échouer.
         if (/^\w+ -\w+$|^sort \|/.test(cmd!) || (m.boss && s.goal.includes(cmd!))) continue
-        const out = shell.execute(machine, w.net, cmd!)
-        expect(out.lines.filter((l) => l.tone === 'error'), cmd).toEqual([])
+        // Sur une copie neuve à chaque fois, avant la solution ou après (« cd » d'abord, puis la commande).
+        const errors = trials.map(({ hosts, device }) => {
+          const fresh = copy(hosts)
+          return shell.execute(fresh[device]!, { ...w.net, hosts: fresh }, cmd!).lines.filter((l) => l.tone === 'error')
+        })
+        expect(errors.find((e) => !e.length) ?? errors[0], cmd).toEqual([])
       }
     })
   })

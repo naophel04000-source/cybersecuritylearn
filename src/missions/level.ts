@@ -3,7 +3,7 @@ import type { Machine } from '../engine/machine'
 import { publicKey } from '../engine/host'
 import { get, locate, makeDir, write } from '../engine/shell/files'
 import type { Demo } from './demo'
-import { office } from './office'
+import { ipOf, office } from './office'
 
 /** De quoi écrire un niveau en quelques lignes. Trois sortes d'étapes : agir, répondre, choisir. */
 type Base = Pick<Step, 'say' | 'goal' | 'hints' | 'seat' | 'table' | 'off' | 'miss' | 'mark'>
@@ -56,12 +56,13 @@ export function user(m: Machine, name: string, uid: number, hash = '!') {
   Object.assign(get(m, 'root', `/home/${name}`), { owner: name, mode: 0o750 })
 }
 /** Une fois la leçon SSH passée, la clé du poste ouvre déjà le serveur. */
-export function withKey(m: Machine) {
+export function withKey(m: Machine, w: World) {
   const secret = '-----BEGIN OPENSSH PRIVATE KEY-----\nclé du poste\n-----END OPENSSH PRIVATE KEY-----\n'
   const key = `${publicKey(secret, 'tech@quai9')}\n`
   if (m.device === 'poste') {
     put(m, '/home/tech/.ssh/id_ed25519', secret, 'tech', 0o600)
     put(m, '/home/tech/.ssh/id_ed25519.pub', key, 'tech')
+    put(m, '/home/tech/.ssh/known_hosts', `${ipOf(w, 'serveur')} ssh-ed25519\n`, 'tech', 0o600)
   } else put(m, '/home/admin/.ssh/authorized_keys', key, 'admin', 0o600)
   Object.assign(get(m, 'root', `${m.home}/.ssh`), { owner: m.user, mode: 0o700 })
 }
