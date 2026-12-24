@@ -8,13 +8,17 @@ import { shell } from './engine/shell'
 import { CHAPTERS, chapterOf, MISSIONS } from './missions'
 import { EXTRAS } from './missions/company'
 import { boot } from './missions/demo'
+import { draw, finish, TASKS, today, type Task } from './missions/quotidien'
 import { noise } from './sites/amarre'
 import { load, loadMachines, store, storeMachines } from './save'
+import { Defenses } from './ui/Defenses'
 import { Demo } from './ui/Demo'
+import { Hub, type Tab } from './ui/Hub'
 import { guestsOf, Scene, spotStyle, TRIP_MS, type Trip } from './ui/Scene'
 import { Board, type Pins } from './ui/desktop/Board'
 import { Desktop, type Entry } from './ui/desktop/Desktop'
 import { Levels } from './ui/Levels'
+import { Today } from './ui/Today'
 import { Ticket } from './ui/Ticket'
 import { World } from './ui/World'
 
@@ -33,13 +37,17 @@ const ABOUT: Record<string, string> = {
 }
 
 const NO_PINS: Pins = { cards: [], links: {} }
+/** Le niveau en cours, mis de côté le temps d'une tâche du jour. */
+type Parked = { progress: Progress; machines: Record<string, Machine>; pins: Pins; logs: Record<string, Entry[]> }
 
 export function App() {
   const [index, setIndex] = useState(() => Math.max(0, MISSIONS.findIndex((m) => m.id === saved.mission)))
-  const mission = MISSIONS[index]!
-  const chapter = chapterOf(mission.id)
+  const level = MISSIONS[index]!
+  const [task, setTask] = useState<{ mission: Task; back: Parked } | null>(null)
+  const mission = task?.mission ?? level
+  const chapter = chapterOf(task?.mission.from ?? level.id)
   const { site } = chapter
-  const [progress, setProgress] = useState<Progress>(() => (valid(saved.progress) ? { ...saved.progress!, step: Math.min(saved.progress!.step, mission.steps.length) } : start(newSeed())))
+  const [progress, setProgress] = useState<Progress>(() => (valid(saved.progress) ? { ...saved.progress!, step: Math.min(saved.progress!.step, level.steps.length) } : start(newSeed())))
   const [best, setBest] = useState<Record<string, number>>(saved.best ?? {})
   const machines = useRef<Record<string, Machine>>(null)
   machines.current ??= loadMachines(progress.seed)
@@ -50,7 +58,10 @@ export function App() {
   const [pins, setPins] = useState<Pins>(saved.pins ?? NO_PINS)
   const [watched, setWatched] = useState<string[]>(saved.demos ?? [])
   const [watching, setWatching] = useState(false)
-  const [map, setMap] = useState(false)
+  const [hub, setHub] = useState<Tab | null>(null)
+  const [kept, setDaily] = useState(saved.daily)
+  const daily = draw(kept, best, today())
+  useEffect(() => { if (kept?.day !== daily.day) setDaily(daily) })
   const [zoom, setZoom] = useState(ZOOMS.includes(saved.zoom ?? 1) ? saved.zoom ?? 1 : 1)
   const [logs, setLogs] = useState<Record<string, Entry[]>>({})
   const [picked, setPicked] = useState<string[]>([])
@@ -75,14 +86,15 @@ export function App() {
   /** Un nouveau chapitre se découvre d'abord debout, dans son décor. */
   const introKey = `${mission.id}:chapitre`
   const arriving = chapter.missions[0]!.id === mission.id && !progress.step && !best[mission.id] && !watched.includes(introKey)
-  const showing = !!demo && !arriving && (watching || (progress.step === 0 && !watched.includes(demoKey)))
+  const showing = !!demo && !arriving && (watching || (!task && progress.step === 0 && !watched.includes(demoKey)))
 
-  useEffect(() => store({ mission: mission.id, progress, best, zoom, pins, demos: watched }), [mission, progress, best, zoom, pins, watched])
+  // Une tâche du jour est courte : si la page se ferme, on retrouve le niveau mis de côté.
+  useEffect(() => store({ mission: level.id, progress: task?.back.progress ?? progress, best, zoom, pins: task?.back.pins ?? pins, demos: watched, daily: kept }), [level, task, progress, best, zoom, pins, watched, kept])
   useEffect(() => {
     document.documentElement.style.fontSize = `${zoom * 100}%`
   }, [zoom])
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
-  const keep = () => storeMachines(progress.seed, machines.current!)
+  const keep = () => { if (!task) storeMachines(progress.seed, machines.current!) }
   useEffect(() => {
     addEventListener('pagehide', keep)
     return () => removeEventListener('pagehide', keep)
@@ -99,7 +111,7 @@ export function App() {
     if (result.progress.step === progress.step) return
     setPicked([])
     setTyped('')
-    if (isDone(mission, result.progress)) setBest({ ...best, [mission.id]: Math.max(best[mission.id] ?? 0, reward(mission, result.progress)) })
+    if (isDone(mission, result.progress)) task ? setDaily(finish(daily, task.mission.id, reward(mission, result.progress))) : setBest({ ...best, [mission.id]: Math.max(best[mission.id] ?? 0, reward(mission, result.progress)) })
     else document.getElementById('cmd')?.focus({ preventScroll: true })
   }
 
@@ -187,19 +199,19 @@ export function App() {
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
   }
 
-  function play(next: number) {
+  /** Change de partie : un autre niveau, une tâche du jour, ou le niveau qu'on avait laissé. */
+  function enter(id: string, to: Parked = { progress: start(newSeed()), machines: {}, pins: NO_PINS, logs: {} }) {
     timers.current.forEach(clearTimeout)
-    setIndex(next)
-    setProgress(start(newSeed()))
+    setProgress(to.progress)
     // shortcut: les fichiers créés repartent à zéro avec les nouvelles adresses, à garder quand une mission s'étalera sur plusieurs parties.
-    machines.current = {}
-    setMap(false)
-    setLogs({})
+    machines.current = to.machines
+    setHub(null)
+    setLogs(to.logs)
     // Dans un nouveau lieu, on commence debout : on le découvre en marchant jusqu'à son poste.
-    if (seat !== 'poste' || chapterOf(MISSIONS[next]!.id).site !== site) setSeat(null)
+    if (seat !== 'poste' || chapterOf(id).site !== site) setSeat(null)
     setLooking(null)
     setEditing(null)
-    setPins(NO_PINS)
+    setPins(to.pins)
     setPicked([])
     setTyped('')
     setBusy(false)
@@ -207,7 +219,30 @@ export function App() {
     setError(null)
   }
 
-  const total = Object.values(best).reduce((a, b) => a + b, 0)
+  function play(id: string) {
+    setTask(null)
+    setIndex(MISSIONS.findIndex((m) => m.id === id))
+    enter(id)
+  }
+
+  function playTask(id: string) {
+    keep()
+    const next = TASKS.find((t) => t.id === id)!
+    setTask({ mission: next, back: task?.back ?? { progress, machines: machines.current!, pins, logs } })
+    enter(next.from)
+  }
+
+  function resume() {
+    if (!task) return setHub(null)
+    setTask(null)
+    enter(level.id, task.back)
+  }
+
+  /** Depuis la carte : le niveau en cours se reprend, les autres commencent. */
+  const open = (id: string) => (id === level.id && (task || !best[id]) ? resume() : play(id))
+
+  const total = Object.values(best).reduce((a, b) => a + b, daily.xp)
+  const waiting = daily.picks.filter((id) => !daily.done.includes(id))
 
   /** Une adresse à trouver reste cachée tant que son étape n'est pas réussie. */
   const known = (id: string) => !!world.plan?.[id] || mission.steps.every((s, i) => s.target !== id || i < progress.step)
@@ -246,11 +281,11 @@ export function App() {
 
   return (
     <>
-    <main data-seat={seat || undefined} inert={showing || map} data-behind={showing || undefined}>
+    <main data-seat={seat || undefined} inert={showing || !!hub} data-behind={showing || undefined}>
       <header>
         <strong>Quai Neuf</strong>
-        <button type="button" className="here" aria-haspopup="dialog" onClick={() => setMap(true)}><span>Niveau {index + 1}</span> {mission.title}</button>
-        <span>{total} XP</span>
+        <button type="button" className="here" aria-haspopup="dialog" onClick={() => setHub(task ? 'jour' : 'niveaux')}><span>{task ? 'Tâche du jour' : `Niveau ${index + 1}`}</span> {mission.title}</button>
+        <button type="button" className="xp" aria-haspopup="dialog" aria-label={`${total} XP. Tâches du jour : ${waiting.length}`} onClick={() => setHub('jour')}>{total} XP{waiting.length > 0 && <b>{waiting.length}</b>}</button>
         <button type="button" aria-label="Changer la taille du texte" onClick={() => setZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length]!)}>Aa</button>
       </header>
 
@@ -284,19 +319,26 @@ export function App() {
         </section>
       ) : done ? (
         <section className="ticket" aria-label="Bilan">
-          <div className="brief"><h1>{mission.boss ? 'Défi réussi' : 'Mission réussie'} : +{reward(mission, progress)} XP</h1>
-          <dl>{mission.recap.map((r) => <div key={r.term}><dt>{r.term}</dt><dd>{r.text}</dd></div>)}</dl>
+          <div className="brief"><h1>{task ? 'Tâche réussie' : mission.boss ? 'Défi réussi' : 'Mission réussie'} : +{reward(mission, progress)} XP</h1>
+          {task ? <p className="say">{waiting.length ? 'Tu t’en souviens. C’est comme ça qu’un geste reste.' : 'C’est tout pour aujourd’hui. Trois autres arrivent demain matin.'}</p> : <dl>{mission.recap.map((r) => <div key={r.term}><dt>{r.term}</dt><dd>{r.text}</dd></div>)}</dl>}
           </div>
           <div className="reply"><p className="say">À essayer sur ta VM Ubuntu : <code>{mission.practice}</code></p>
-          <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(index + 1)}>Niveau suivant</button>}<button type="button" onClick={() => play(index)}>{file ? 'Refaire l’enquête' : mission.id === 'porte-b' ? 'Refaire l’opération' : 'Rejouer ce niveau'}</button><button type="button" onClick={() => setMap(true)}>Carte des niveaux</button></div>
+          {task ? <div className="actions">{waiting[0] && <button type="button" className="main" onClick={() => playTask(waiting[0]!)}>Tâche suivante</button>}<button type="button" className={waiting[0] ? undefined : 'main'} onClick={resume}>Reprendre le niveau {index + 1}</button></div>
+          : <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(MISSIONS[index + 1]!.id)}>Niveau suivant</button>}<button type="button" onClick={() => play(level.id)}>{file ? 'Refaire l’enquête' : mission.id === 'porte-b' ? 'Refaire l’opération' : 'Rejouer ce niveau'}</button><button type="button" onClick={() => setHub('niveaux')}>Carte des niveaux</button></div>}
         </div>
         </section>
       ) : (
-        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={away && (away === 'poste' ? 'à ton poste' : `au ${world.net.devices.find((d) => d.id === away)!.name.replace(/^S/, 's')}`)} onGo={go} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? there && !!seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} onAnswer={(value) => answer({ kind: 'text', value })} />
+        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={away && (away === 'poste' ? 'à ton poste' : `au ${world.net.devices.find((d) => d.id === away)!.name.replace(/^S/, 's')}`)} onGo={go} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? there && !!seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (task || watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} onAnswer={(value) => answer({ kind: 'text', value })} />
       )}
     </main>
-    {map && !showing && <Levels chapters={CHAPTERS} best={best} current={mission.id} onPlay={(id) => play(MISSIONS.findIndex((m) => m.id === id))} onClose={() => setMap(false)} />}
-    {showing && <Demo key={demoKey} demo={demo} place={site} title={mission.title} onEnd={() => { setWatching(false); if (!watched.includes(demoKey)) setWatched([...watched, demoKey]) }} />}
+    {hub && !showing && (
+      <Hub tab={hub} onTab={setHub} all={MISSIONS} best={best} extra={daily.xp} onClose={() => setHub(null)}>
+        {hub === 'niveaux' ? <Levels chapters={CHAPTERS} best={best} current={level.id} onPlay={open} />
+          : hub === 'jour' ? <Today daily={daily} current={task?.mission.id} level={level.title} onPlay={playTask} onResume={resume} />
+          : <Defenses all={MISSIONS} best={best} onPlay={open} />}
+      </Hub>
+    )}
+    {showing && <Demo key={demoKey} demo={demo} place={site} title={mission.title} onEnd={() => { setWatching(false); if (!task && !watched.includes(demoKey)) setWatched([...watched, demoKey]) }} />}
     </>
   )
 }

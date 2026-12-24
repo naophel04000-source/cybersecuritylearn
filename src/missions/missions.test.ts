@@ -10,7 +10,9 @@ import type { Mission, Step, World } from '../engine/mission'
 import { MISSIONS } from '.'
 import { escape } from '../sites/escape'
 import { boot, frame } from './demo'
+import { THREATS } from './defenses'
 import { enqueteMail, PROOFS } from './enquete-mail'
+import { draw, finish, TASKS } from './quotidien'
 
 const rich = (s: Step) => [s.say, s.goal, ...s.hints].join(' ')
 /** Copie des disques : essayer une commande conseillée ne doit pas faire avancer la vraie partie. */
@@ -76,7 +78,7 @@ function play(m: Mission, seed: number, look?: (step: Step, w: World, trials: Tr
   expect(reward(m, p)).toBe(m.xp)
 }
 
-describe.each(MISSIONS)('mission $title', (m) => {
+describe.each([...MISSIONS, ...TASKS])('mission $id, $title', (m) => {
   it('se termine avec ses propres solutions, quelles que soient les adresses', () => {
     for (let seed = 0; seed < (m.steps.some((s) => s.solve) ? 25 : 300); seed++) play(m, seed)
   })
@@ -189,4 +191,37 @@ it('n’attend jamais une commande que personne n’a encore montrée', () => {
       for (const move of s.solve(w)) if (typeof move === 'string') for (const c of words(move)) expect(seen, `${m.id}, étape ${i + 1}`).toContain(c)
     })
   }
+})
+
+describe('tâches du jour', () => {
+  const all = Object.fromEntries(MISSIONS.map((m) => [m.id, m.xp]))
+  it('ne redemande que ce qui a été appris, trois par jour, sans doublon', () => {
+    expect(draw(undefined, {}, '2026-12-24').picks).toEqual([])
+    expect(draw(undefined, { terminal: 80 }, '2026-12-24').picks).toEqual(['jour/terminal/3'])
+    const d = draw(undefined, all, '2026-12-24')
+    expect(new Set(d.picks.map((id) => id.split('/')[1])).size).toBe(3)
+    expect(draw(d, { ...all, terminal: 1 }, '2026-12-24').picks).toEqual(d.picks)
+    expect(draw(draw(undefined, {}, '2026-12-24'), all, '2026-12-24').picks).toEqual([])
+  })
+  it('paie une seule fois, et fait passer toutes les tâches avant d’en répéter une', () => {
+    let d = draw(undefined, all, '2026-01-01')
+    const seen = new Set<string>()
+    for (let i = 1; seen.size < TASKS.length; i++) {
+      expect(i).toBeLessThan(20)
+      d = draw(d, all, `2026-01-${String(i).padStart(2, '0')}`)
+      expect(d.done).toEqual([])
+      for (const id of d.picks) { d = finish(finish(d, id, 25), id, 25); seen.add(id) }
+    }
+    const before = d.xp
+    expect(finish(d, d.done[0]!, 25).xp).toBe(before)
+  })
+  it('ne donne pas la commande dans la consigne', () => {
+    for (const t of TASKS) for (const [, code] of `${t.steps[0]!.say} ${t.steps[0]!.goal}`.matchAll(/`([^`]+)`/g)) expect(code!.split(' ')[0]! in MANUAL, `${t.id} : ${code}`).toBe(false)
+  })
+})
+
+it('chaque barrière du tableau de bord mène à un niveau qui existe', () => {
+  const walls = THREATS.flatMap((t) => t.walls.map(([, id]) => id))
+  for (const id of walls) expect(MISSIONS.some((m) => m.id === id), id).toBe(true)
+  expect(new Set(walls).size).toBe(walls.length)
 })

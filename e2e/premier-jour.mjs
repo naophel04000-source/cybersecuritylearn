@@ -94,7 +94,7 @@ await shot('5-navigateur')
 await shot('5-bilan')
 await page.getByRole('button', { name: /Rejouer/ }).click()
 await goal('Tape ip a')
-assert.equal(await page.locator('header > span').innerText(), '85 XP')
+assert.equal(await page.locator('.xp').innerText(), '85 XP')
 assert.ok(await page.locator('#cmd').isVisible()) // rejouer assis garde assis
 
 for (const [name, width, height] of [['petit-ecran', 1024, 600], ['grand-ecran', 1920, 1080], ['telephone', 390, 844]]) {

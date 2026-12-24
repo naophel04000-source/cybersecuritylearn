@@ -1,0 +1,30 @@
+/* Sept attaques vues du ciel : le large en haut, le quai en bas. Rouge : par où elle passe encore. */
+.lanes { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 1.6rem 10px; margin-top: 1rem; }
+.lane { display: flex; flex-direction: column; }
+.lane h3 { font-size: 1.05rem; line-height: 1.2; }
+.lane > p { flex: 1; font-size: .9rem; line-height: 1.3; }
+/* Chaque barrière porte le bout de trajet qui y mène. */
+.lane ol { display: block; margin: 0; padding: 0; border: 0; }
+.lane li::before, .lane strong::before { content: ''; display: block; width: 5px; height: 18px; margin: 0 auto; background: repeating-linear-gradient(#0000 0 4px, #ffffff38 4px 9px); }
+.lane [data-hit]::before { background: #ff6b57; }
+.lane li button { width: 100%; min-height: 58px; display: grid; align-content: center; padding: .3rem .6rem; border: 2px dashed #8d86bd; border-radius: 3px; background: #2d2a55; color: #fff; text-align: left; line-height: 1.2; }
+.lane li button span { font-weight: 600; font-size: .95rem; }
+.lane li button small { font-size: .8rem; color: #dcd8f0; }
+.lane li [data-state='open'] { border: 2px solid var(--yellow); }
+.lane li [data-state='open'] small { color: var(--yellow); }
+.lane li [data-state='up'] { border: 0; background: repeating-linear-gradient(90deg, #0000 0 11px, #1d234214 11px 13px) var(--teal); color: var(--ink); }
+.lane li [data-state='up'] small { color: var(--ink); }
+.lane li button:hover:enabled { filter: brightness(1.12); }
+.lane strong { display: block; text-align: center; font-size: .95rem; }
+.lane strong::after { content: ''; display: block; height: 8px; margin-top: .25rem; border-radius: 2px; background: var(--yellow); }
+.lane[data-held='all'] strong::after { background: var(--teal); }
+.lane[data-held='none'] strong::after { background: #ff6b57; }
+@media (prefers-reduced-motion: no-preference) {
+  .lane [data-hit]::before { animation: advance .25s both linear; transform-origin: top; }
+  .lane li:nth-child(2)::before { animation-delay: .25s; }
+  .lane li:nth-child(3)::before { animation-delay: .5s; }
+  .lane li:nth-child(4)::before { animation-delay: .75s; }
+  .lane li:nth-child(5)::before { animation-delay: 1s; }
+  .lane strong[data-hit]::before { animation-delay: 1.25s; }
+}
+@keyframes advance { from { transform: scaleY(0); } }

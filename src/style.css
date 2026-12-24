@@ -54,6 +54,8 @@ header strong { margin-right: auto; font-size: 1.15rem; }
 header button { pointer-events: auto; min-width: 44px; min-height: 36px; border: 0; border-radius: 6px; background: var(--ink); color: #fff; }
 header .here { overflow: hidden; padding: 0 .9rem; white-space: nowrap; text-overflow: ellipsis; }
 header .here span { color: var(--yellow); font-weight: 700; }
+header .xp { flex-shrink: 0; padding: 0 .8rem; white-space: nowrap; }
+header .xp b { margin-left: .5rem; padding: 0 .45rem; border-radius: 4px; background: var(--yellow); color: var(--ink); }
 
 .ticket { position: absolute; z-index: 3; right: 12px; bottom: 12px; width: 400px; max-height: calc(100% - var(--head) - 24px); display: flex; flex-direction: column; gap: .5rem; overflow-y: auto; padding: 1rem 1.1rem; border-radius: 8px; background: var(--yellow); color: var(--ink); }
 /* Assis, le ticket devient un bandeau au-dessus de l'ordinateur : il ne cache jamais une fenêtre. */
@@ -117,7 +119,10 @@ header .here span { color: var(--yellow); font-weight: 700; }
 @media (max-width: 860px) {
   header { gap: .5rem; padding: 0 .6rem; }
   header strong { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+  header .xp { padding: 0 .6rem; }
   header .here { flex: 1; }
+  /* La place manque : le nom du niveau compte plus que celui du jeu. */
+  main > header strong { display: none; }
   .ticket { left: 12px; width: auto; max-height: 45%; }
   [data-seat] .ticket { flex-direction: column; gap: .5rem; }
   [data-seat] .ticket > .reply { padding-right: 0; }

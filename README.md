@@ -15,7 +15,7 @@ npm install
 npm run dev      # jouer en local
 npm test         # moteur réseau, terminal et mission
 npm run build    # un seul fichier : dist/index.html
-npm run e2e      # joue la mission dans un navigateur (Playwright requis)
+npm run e2e      # joue tous les niveaux dans un navigateur (Playwright requis)
 ```
 
 ## Organisation
@@ -26,6 +26,7 @@ npm run e2e      # joue la mission dans un navigateur (Playwright requis)
 - `src/missions` : une mission = un fichier de données
 - `src/ui` : les lieux où l'on marche, le plan, le ticket
 - `src/ui/desktop` : le bureau d'un ordinateur et ses fenêtres
+- `src/ui/Hub.tsx` : le tableau de l'entreprise, en trois vues (niveaux, tâches du jour, défenses)
 
 ## Campagne
 
@@ -42,6 +43,11 @@ npm run e2e      # joue la mission dans un navigateur (Playwright requis)
 Les lieux sont dessinés à partir de `src/ui/places.ts` (positions) et `src/missions/company.ts` (appareils). Un test vérifie qu'aucun niveau n'attend une commande jamais montrée avant.
 
 L'ordre est dans `src/missions/index.ts`. Un niveau s'écrit avec trois sortes d'étapes (`act`, `find`, `pick`, dans `level.ts`), et `logs.ts` fabrique ses journaux. Les tests jouent chaque niveau avec 25 parties différentes, et `node e2e/niveaux.mjs [id…]` le rejoue dans un navigateur.
+
+## Revenir chaque jour
+
+- **Tâches du jour** (`src/missions/quotidien.ts`) : trois gestes déjà appris, redemandés sans donner la commande. Le tirage prend d'abord les moins récents, puis les niveaux les moins bien réussis. Une tâche reprend l'étape d'un niveau : il suffit d'écrire sa nouvelle consigne.
+- **Défenses** (`src/missions/defenses.ts`) : sept menaces et les barrières qui les arrêtent. Une barrière est un niveau réussi : c'est à la fois l'état de l'entreprise et l'arbre de compétences.
 
 ## Règles d'interface
 

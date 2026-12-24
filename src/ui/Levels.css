@@ -8,7 +8,15 @@
 .l-top progress::-webkit-progress-value { background: var(--yellow); }
 .l-top progress::-moz-progress-bar { background: var(--yellow); }
 .l-top button { min-height: 40px; padding: 0 1rem; border: 0; border-radius: 6px; background: var(--ink); font-weight: 600; }
-.l-bay { margin-top: 1.8rem; }
+.l-tabs { position: sticky; z-index: 1; top: -1.2rem; display: flex; gap: 6px; margin: .9rem -1rem 0; padding: .4rem 1rem; background: #2a3164; }
+.l-tabs button { min-height: 40px; padding: 0 1rem; border: 0; border-radius: 6px; background: none; font-weight: 600; }
+.l-tabs button[aria-current] { background: var(--paper); color: var(--ink); }
+.l-bay { margin-top: 1.4rem; }
+.l-bay .l-day { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); max-width: 900px; }
+.l-bay .l-day .l-box { min-height: 128px; padding: .7rem .9rem; }
+.l-bay .l-day .l-box b { font-family: inherit; font-size: 1.15rem; }
+.l-bay .l-day .l-box span { font-weight: 400; line-height: 1.35; }
+.l-back { min-height: 44px; margin-top: 1rem; padding: 0 1rem; border: 0; border-radius: 6px; background: var(--yellow); color: var(--ink); font-weight: 600; }
 .l-bay h2 { font-size: 1.25rem; }
 .l-bay h2 small { margin-left: .4rem; color: #dcd8f0; font-size: .9rem; font-weight: 400; }
 .l-bay p { color: #dcd8f0; }
