@@ -35,6 +35,7 @@ export function office(seed: number): World {
         'meteo.example': '203.0.113.20',
         'wiki.example': '203.0.113.30',
         'monip.example': '203.0.113.20',
+        'bulletin.example': '203.0.113.30',
         'quai9.example': '203.0.113.10',
         'ancre.example': '203.0.113.20',
         'emploi.example': '203.0.113.30',

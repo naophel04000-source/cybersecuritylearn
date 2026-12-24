@@ -18,7 +18,6 @@ const ABSENT: Record<string, string> = {
   vi: 'Ici, l’éditeur est nano.', vim: 'Ici, l’éditeur est nano.', emacs: 'Ici, l’éditeur est nano.',
   less: 'Pour lire un fichier : cat, head ou tail', more: 'Pour lire un fichier : cat, head ou tail',
   wget: 'Pour télécharger une page : curl -o <fichier> <adresse>', su: 'Pour passer root : sudo -i',
-  apt: 'Rien à installer ici. Tape help pour voir les commandes.',
 }
 
 const man: Run = (ctx) => {

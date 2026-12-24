@@ -503,6 +503,41 @@ const sqlite: Run = (ctx) => {
   }
 }
 
+// ——— Mises à jour
+/** Versions installées, et versions proposées : une ligne « nom version » par paquet. */
+export const INSTALLED = '/var/lib/dpkg/status'
+export const OFFERED = '/var/lib/apt/lists/noble-updates'
+const packages = (m: Machine, path: string) => new Map(toLines(readRoot(m, path)).map((l) => l.split(' ') as [string, string]))
+/** Les paquets en retard : [nom, version installée, version proposée]. */
+export const outdated = (m: Machine): [string, string, string][] => {
+  const next = packages(m, OFFERED)
+  return [...packages(m, INSTALLED)].flatMap(([name, version]) => (next.has(name) && next.get(name) !== version ? [[name, version, next.get(name)!]] : []))
+}
+const apt: Run = (ctx) => {
+  const { machine: m } = ctx
+  const flags = ctx.args.filter((a) => a.startsWith('-'))
+  const [verb = '', ...names] = ctx.args.filter((a) => !a.startsWith('-'))
+  const old = outdated(m)
+  if (verb === 'list') return print(ctx, ['Listing... Done', ...(flags.includes('--upgradable') || flags.includes('--upgradeable') ? old.map(([n, was, now]) => `${n}/noble-updates ${now} amd64 [upgradable from: ${was}]`) : [...packages(m, INSTALLED)].map(([n, v]) => `${n}/noble,now ${v} amd64 [installed]`))])
+  if (!['update', 'upgrade', 'full-upgrade', 'install'].includes(verb)) return usage('ici, apt connaît list, update, upgrade et install')
+  needRoot(ctx, 'Could not open lock file /var/lib/dpkg/lock-frontend - open (13: Permission denied). Ajoute sudo devant')
+  if (verb === 'update') return print(ctx, ['Hit:1 http://archive.ubuntu.com/ubuntu noble-updates InRelease', 'Reading package lists... Done', old.length ? `${old.length} packages can be upgraded. Run 'apt list --upgradable' to see them.` : 'All packages are up to date.'])
+  const have = packages(m, INSTALLED)
+  const lost = names.find((n) => !have.has(n))
+  if (verb === 'install' && !names.length) return usage('il manque le nom d’un paquet')
+  if (lost) return fail(`Unable to locate package ${lost}`)
+  const chosen = verb === 'install' ? old.filter(([n]) => names.includes(n)) : old
+  if (!chosen.length) return print(ctx, ['0 upgraded, 0 newly installed, 0 to remove.'])
+  const go = (result: ShellOutput) => {
+    chosen.forEach(([n, , now]) => have.set(n, now))
+    write(m, 'root', INSTALLED, [...have].map((p) => `${p.join(' ')}\n`).join(''))
+    say(result, ...chosen.map(([n, was, now]) => `Setting up ${n} (${now}) over (${was}) ...`), `${chosen.length} upgraded, 0 newly installed, 0 to remove.`)
+  }
+  print(ctx, ['The following packages will be upgraded:', `  ${chosen.map(([n]) => n).join(' ')}`])
+  if (flags.includes('-y')) return go(ctx.result)
+  ask(m, 'Do you want to continue? [Y/n] ', false, (text, result) => (/^(y|yes|o|oui)?$/i.test(text.trim()) ? go(result) : say(result, 'Abort.')))
+}
+
 // ——— Réseau du poste
 const dhclient: Run = (ctx) => {
   needRoot(ctx)
@@ -528,7 +563,7 @@ const ipcalc: Run = (ctx) => {
 
 export const SERVER_COMMANDS: Record<string, Run> = {
   ssh, 'ssh-keygen': keygen, 'ssh-copy-id': copyId, ufw, nginx, systemctl, 'fail2ban-client': fail2ban, ps, kill, crontab, last,
-  passwd, deluser, userdel: deluser, chown, awk, sha256sum: sha, base64, john, openssl, tcpdump, exiftool, sqlite3: sqlite, dhclient, ipcalc,
+  passwd, deluser, userdel: deluser, chown, awk, sha256sum: sha, base64, john, openssl, tcpdump, exiftool, sqlite3: sqlite, apt, dhclient, ipcalc,
 }
 /** Un pare-feu activé sans règle SSH coupe aussi celui qui l'active. */
 export const cutOff = (ctx: Pick<Context, 'net' | 'machine'>) => {

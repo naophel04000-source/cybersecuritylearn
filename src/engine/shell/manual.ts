@@ -41,6 +41,7 @@ export const MANUAL: Record<string, Page> = {
   base64: page('Texte', 'Code un texte en base64. -d le décode. Ce n’est pas un chiffrement.', 'echo bonjour | base64'),
   sqlite3: page('Texte', 'Pose une question SQL à une base.', 'sqlite3 quai.db "SELECT nom FROM agents"'),
   dhclient: page('Réseau', 'Demande une adresse au serveur DHCP. -v montre les échanges.', 'sudo dhclient -v'),
+  apt: page('Système', 'Installe et met à jour les programmes. update regarde ce qui existe, upgrade l’installe.', 'apt list --upgradable'),
   ipcalc: page('Réseau', 'Calcule les limites d’un réseau.', 'ipcalc 192.168.1.20/24'),
   tcpdump: page('Réseau', 'Relit une capture de paquets avec -r. -A montre leur contenu.', 'tcpdump -A -r capture.pcap'),
   ssh: page('Sécurité', 'Ouvre un terminal sur une autre machine. exit pour revenir.', 'ssh admin@serveur.quai9.lan'),

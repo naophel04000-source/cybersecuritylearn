@@ -1,6 +1,7 @@
 import type { Mission } from '../engine/mission'
 import * as acces from './acces'
 import { autreCote } from './autre-cote'
+import * as barrieres from './barrieres'
 import type { Chapter } from './chapters'
 import { DEMOS } from './demos'
 import { enqueteMail } from './enquete-mail'
@@ -22,6 +23,9 @@ export const CHAPTERS: Chapter[] = [
   ]),
   chapter('Les accès', 'Blue Team : qui a le droit de quoi.', [
     acces.droits, acces.proprietaire, acces.compteDeTrop, acces.empreintes, acces.motDePasse, acces.sshNiveau, acces.cleSsh, acces.fermerSsh, acces.ancienCollegue,
+  ]),
+  chapter('Les barrières', 'Blue Team : filtrer, chiffrer, sauvegarder.', [
+    barrieres.portesOuvertes, barrieres.pareFeu, barrieres.pareFeuPrecis, barrieres.espion, barrieres.chiffrer, barrieres.certificat, barrieres.sauvegarde, barrieres.miseAJour, barrieres.durcir,
   ]),
   chapter('L’attaque', 'Red Team : ouvrir une porte pour mieux la fermer.', [porteB]),
   chapter('L’enquête', 'OSINT : trouver des preuves.', [enqueteMail]),

@@ -61,10 +61,11 @@
   & [data-tone='help'] { color: var(--yellow); }
   & [data-tone='error'] { color: #ff9d8a; }
   & .marked { background: var(--yellow); color: var(--ink); }
-  & form { display: flex; gap: 1ch; margin-top: .4rem; }
+  /* Une longue question (yes/no, mot de passe) laisse toujours de la place pour répondre. */
+  & form { display: flex; flex-wrap: wrap; column-gap: 1ch; margin-top: .4rem; }
   & form[data-busy] label { opacity: 0; }
-  & label { color: var(--teal); white-space: pre; }
-  & input { flex: 1; border: 0; padding: 0; background: none; outline: 0; caret-color: var(--yellow); }
+  & label { color: var(--teal); white-space: pre-wrap; }
+  & input { flex: 1 1 14ch; min-width: 14ch; border: 0; padding: 0; background: none; outline: 0; caret-color: var(--yellow); }
   & .d-options { color: #b9c0e4; }
 }
 

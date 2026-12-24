@@ -52,7 +52,8 @@ function play(m: Mission, seed: number, look?: (step: Step, w: World, trials: Tr
       }
       if (step.expects === 'run') expect(p.step, `${step.goal} → ${error} ${seen.slice(-3).join(' / ')}`).toBe(at + 1)
       // La réponse à taper doit être visible à l'écran.
-      if (answer?.kind === 'text') expect(seen.join('\n').toLowerCase(), step.goal).toContain(answer.value.toLowerCase())
+      // Sauf un petit nombre : le joueur compte des lignes.
+      if (answer?.kind === 'text' && !/^\d$/.test(answer.value)) expect(seen.join('\n').toLowerCase(), step.goal).toContain(answer.value.toLowerCase())
       look?.(step, w, [...trials, { hosts: copy(hosts), device: shell.current(machine).device }], failed)
     } else look?.(step, w, [{ hosts: copy(hosts), device: shell.current(machine).device }], false)
     if (step.expects === 'run') continue

@@ -1,5 +1,6 @@
 import type { Network } from '../engine/network'
 import { ancre } from './ancre'
+import { bulletin } from './bulletin'
 import { emploi } from './emploi'
 import { intranet } from './intranet'
 import { meteo } from './meteo'
@@ -19,6 +20,7 @@ export const SITES: Record<string, Site> = {
   'meteo.example': meteo,
   'wiki.example': wiki,
   'monip.example': monip,
+  'bulletin.example': bulletin,
   'quai9.example': quai9,
   'ancre.example': ancre,
   'emploi.example': emploi,

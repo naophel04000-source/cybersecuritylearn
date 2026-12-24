@@ -16,7 +16,7 @@ await page.goto(pathToFileURL('dist/index.html').href)
 
 const shot = (name) => page.screenshot({ path: `${out}/${name}.png` })
 const cmd = async (text) => { await page.fill('#cmd', text); await page.press('#cmd', 'Enter') }
-const sit = async () => { await page.getByRole('button', { name: 'Ton poste' }).click(); await page.locator('#cmd').waitFor({ timeout: 9000 }) }
+const sit = async () => { await page.getByRole('button', { name: 'Ton poste', exact: true }).click(); await page.locator('#cmd').waitFor({ timeout: 9000 }) }
 const goal = (text) => page.locator('h1', { hasText: text }).waitFor({ timeout: 6000 })
 const log = () => page.locator('.log').innerText()
 const label = async (value) => { await page.fill('#ip', value); await page.press('#ip', 'Enter') }

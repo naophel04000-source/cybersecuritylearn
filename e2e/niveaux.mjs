@@ -15,7 +15,7 @@ const [width, height] = (process.env.SIZE ?? '1280x720').split('x').map(Number)
 const todo = MISSIONS.filter((m) => (only.length ? only.includes(m.id) : m.steps.some((s) => s.solve || s.expects === 'run') || m.demos?.length === 0 || m.steps.every((s) => ['text', 'choice'].includes(s.expects))))
 const SEED = 7
 const browser = await chromium.launch()
-const plain = (t) => t.replace(/[`[\]]/g, '').replace(/\s+/g, ' ').trim()
+const plain = (t) => t.replace(/`\.$/, '`').replace(/[`[\]]/g, '').replace(/\s+/g, ' ').trim()
 
 async function play(m) {
   const page = await (await browser.newContext({ viewport: { width, height } })).newPage()
@@ -27,13 +27,12 @@ async function play(m) {
   await page.addInitScript((s) => window !== top || localStorage.length || localStorage.setItem('quai-neuf:v1', s), JSON.stringify(save))
   await page.goto(pathToFileURL('dist/index.html').href)
   const hosts = {}
-  let seat = null
+  // Le bouton du ticket mène au bon ordinateur ; il n'est pas là quand on y est déjà, même par ssh.
   const sit = async (id) => {
-    if (seat === id) return
-    if (seat) await page.getByRole('button', { name: 'Se lever' }).click()
-    await page.locator('.spot', { hasText: id === 'poste' ? 'Ton poste' : 'Serveur' }).click()
-    await page.locator('.d-host', { hasText: id === 'poste' ? 'quai9' : 'serveur' }).waitFor()
-    seat = id
+    const go = page.getByRole('button', { name: id === 'poste' ? 'Aller à ton poste' : 'Aller au serveur' })
+    if (!(await go.count())) return
+    await go.click()
+    await page.locator(`main[data-seat="${id}"]`).waitFor()
   }
   for (const [i, step] of m.steps.entries()) {
     const w = m.build(SEED, i)
@@ -42,7 +41,7 @@ async function play(m) {
     await page.waitForFunction((goal) => document.querySelector('.ticket h1')?.textContent.replace(/\s+/g, ' ').trim() === goal, plain(step.goal))
     await sit(step.seat ?? 'poste')
     const ticket = page.locator('.ticket')
-    assert.ok(await ticket.evaluate((e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1), `${m.id} étape ${i + 1} : le ticket déborde`)
+    assert.ok(await ticket.evaluate((e) => [e, ...e.children].every((c) => c.scrollWidth <= c.clientWidth + 1) && (innerWidth < 860 || e.scrollHeight <= e.clientHeight + 1)), `${m.id} étape ${i + 1} : le ticket déborde`)
     await page.screenshot({ path: `e2e/out/niveau-${m.id}-${i + 1}.png` })
     for (const move of step.solve?.(w) ?? []) {
       if (typeof move === 'string') {

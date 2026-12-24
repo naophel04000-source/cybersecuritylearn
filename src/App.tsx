@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { isDone, reward, start, submit, takeHint, type Answer, type Progress } from './engine/mission'
 import type { Response } from './engine/http'
 import type { Machine } from './engine/machine'
@@ -111,6 +112,12 @@ export function App() {
     setSeat(id)
   }
 
+  /** Raccourci du ticket : se lever s'il le faut, puis marcher jusqu'au bon ordinateur, comme si on avait cliqué dessus. */
+  function go() {
+    flushSync(leave)
+    document.querySelector<HTMLElement>('.spot[data-goto]')?.click()
+  }
+
   function leave() {
     keep()
     setSeat(null)
@@ -201,6 +208,7 @@ export function App() {
   const machine = seat && (machines.current[seat] ??= boot(mission, world, machines.current, [seat])[seat]!)
   /** Assis là où l'étape se joue, ou connecté dessus par ssh. */
   const there = !step?.seat || seat === step.seat || (!!machine && shell.current(machine).device === step.seat)
+  const away = step?.visit ? null : step?.seat && !there ? (step.seat as 'poste' | 'serveur') : seat ? null : 'poste'
   const intruder = world.net.devices.some((d) => d.id === 'intrus')
   /** Reste affiché au bilan : on relit ses preuves avec la solution sous les yeux. */
   const file = mission.steps.find((s) => s.board)?.board
@@ -269,7 +277,7 @@ export function App() {
         </div>
         </section>
       ) : (
-        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={step?.visit ? null : step?.seat && !there ? (seat ? 'Lève-toi, puis va au serveur.' : 'Clique sur le serveur pour t’y asseoir.') : seat ? null : 'Clique sur ton poste pour t’y asseoir.'} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? there && !!seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} onAnswer={(value) => answer({ kind: 'text', value })} />
+        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={away} onGo={go} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? there && !!seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} onAnswer={(value) => answer({ kind: 'text', value })} />
       )}
     </main>
     {map && !showing && <Levels chapters={CHAPTERS} best={best} current={mission.id} onPlay={(id) => play(MISSIONS.findIndex((m) => m.id === id))} onClose={() => setMap(false)} />}

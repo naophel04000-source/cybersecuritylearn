@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { HINT_COST, type Mission, type Progress } from '../engine/mission'
 import { GLOSSARY } from '../glossary'
 
 /** `code` devient du code, [terme] un mot cliquable. */
 export function Rich({ text, onTerm }: { text: string; onTerm: (term: string) => void }) {
-  // Une ponctuation double ne commence jamais une ligne.
-  return text.replace(/ (?=[:;?!»])|(?<=«) /g, '\u00a0').split(/(`[^`]+`|\[[^\]]+\])/).map((part, i) => {
+  // Le point qui suit une commande n'en fait pas partie, et une ponctuation double ne commence jamais une ligne.
+  return text.replace(/`\.$/, '`').replace(/ (?=[:;?!»])|(?<=«) /g, '\u00a0').split(/(`[^`]+`|\[[^\]]+\])/).map((part, i) => {
     const inner = part.slice(1, -1)
-    if (part.startsWith('`')) return <code key={i}>{inner}</code>
+    // Une longue commande revient à la ligne entre deux mots, jamais au milieu d'une option comme -a.
+    if (part.startsWith('`')) return <code key={i}>{inner.split(' ').map((word, j) => <Fragment key={j}>{j > 0 && ' '}<span>{word}</span></Fragment>)}</code>
     if (part.startsWith('[')) return <button key={i} type="button" className="term" onClick={() => onTerm(inner)}>{inner}</button>
     return part
   })
@@ -20,9 +21,9 @@ export const Table = ({ rows }: { rows: string[][] }) => (
   </table>
 )
 
-type Props = { mission: Mission; progress: Progress; /** Où aller s'asseoir, sinon null. */ away: string | null; /** Jauge de 0 à 100. */ noise?: number; table?: string[][]; error: string | null; canSubmit: boolean; /** Une démonstration prépare cette étape ; `new` tant qu'elle n'a pas été vue. */ demo?: 'new' | 'seen'; onDemo: () => void; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void; onAnswer: (value: string) => void }
+type Props = { mission: Mission; progress: Progress; /** Où il faut être pour jouer cette étape, si on n'y est pas. */ away: 'poste' | 'serveur' | null; onGo: () => void; /** Jauge de 0 à 100. */ noise?: number; table?: string[][]; error: string | null; canSubmit: boolean; /** Une démonstration prépare cette étape ; `new` tant qu'elle n'a pas été vue. */ demo?: 'new' | 'seen'; onDemo: () => void; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void; onAnswer: (value: string) => void }
 
-export function Ticket({ mission, progress, away, noise, table, error, canSubmit, demo, onDemo, onHint, onSubmit, onChoose, onAnswer }: Props) {
+export function Ticket({ mission, progress, away, onGo, noise, table, error, canSubmit, demo, onDemo, onHint, onSubmit, onChoose, onAnswer }: Props) {
   const [term, setTerm] = useState<string | null>(null)
   const [folded, setFolded] = useState(false)
   const [value, setValue] = useState('')
@@ -46,7 +47,6 @@ export function Ticket({ mission, progress, away, noise, table, error, canSubmit
         {!term && error && <p className="error"><Rich text={error} onTerm={setTerm} /></p>}
         {!term && progress.hints > 0 && <p><Rich text={step.hints[progress.hints - 1]!} onTerm={setTerm} /></p>}
       </div>
-      {away && <p className="away">{away}</p>}
       {noise !== undefined && <p className="noise"><label htmlFor="noise">Bruit : {noise} / 100</label><meter id="noise" min={0} max={100} high={60} value={noise} /></p>}
       {step.options && <div className="options">{step.options.map((o) => <button key={o} type="button" onClick={() => onChoose(o)}>{o.replace(/ (?=[:;?!»])/g, '\u00a0')}</button>)}</div>}
       {step.expects === 'text' && (
@@ -56,8 +56,9 @@ export function Ticket({ mission, progress, away, noise, table, error, canSubmit
         </form>
       )}
       <div className="actions">
+        {away && <button type="button" className="main" onClick={onGo}>{away === 'poste' ? 'Aller à ton poste' : 'Aller au serveur'}</button>}
         {step.expects === 'select' && !step.single && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Valider</button>}
-        {step.expects === 'disk' && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>{step.action ?? 'Rejouer l’attaque'}</button>}
+        {step.expects === 'disk' && !away && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>{step.action ?? 'Rejouer l’attaque'}</button>}
         {step.expects === 'case' && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Conclure (−{step.miss} XP si c’est faux)</button>}
         {demo && <button type="button" className={demo === 'new' ? 'main' : undefined} onClick={onDemo}>{demo === 'new' ? 'Voir la démo' : 'Revoir la démo'}</button>}
         {next && <button type="button" onClick={onHint}>{progress.hints === 2 ? 'Solution' : 'Indice'} (−{next} XP)</button>}
