@@ -27,6 +27,19 @@ npm run e2e      # joue la mission dans un navigateur (Playwright requis)
 - `src/ui` : le monde où l'on marche, le plan, le ticket
 - `src/ui/desktop` : le bureau d'un ordinateur et ses fenêtres
 
+## Campagne
+
+| Chapitre | Niveaux | Fichier |
+| --- | --- | --- |
+| Le réseau | 13 | `reseau.ts` et les premières missions |
+| Les accès | 9 | `acces.ts` |
+| Les barrières | 9 | `barrieres.ts` |
+| La surveillance | 11 | `surveillance.ts` |
+| L'attaque | 1 | `porte-b.ts` |
+| L'enquête | 9 | `enquete.ts`, `enquete-mail.ts` |
+
+L'ordre est dans `src/missions/index.ts`. Un niveau s'écrit avec trois sortes d'étapes (`act`, `find`, `pick`, dans `level.ts`), et `logs.ts` fabrique ses journaux. Les tests jouent chaque niveau avec 25 parties différentes, et `node e2e/niveaux.mjs [id…]` le rejoue dans un navigateur.
+
 ## Règles d'interface
 
 1. Une seule consigne à la fois, 20 mots au maximum (vérifié par un test).

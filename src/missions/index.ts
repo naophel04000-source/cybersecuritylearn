@@ -4,6 +4,7 @@ import { autreCote } from './autre-cote'
 import * as barrieres from './barrieres'
 import type { Chapter } from './chapters'
 import { DEMOS } from './demos'
+import * as enquete from './enquete'
 import { enqueteMail } from './enquete-mail'
 import { imprimante } from './imprimante'
 import { intrus } from './intrus'
@@ -32,6 +33,8 @@ export const CHAPTERS: Chapter[] = [
     surveillance.journal, surveillance.compter, surveillance.estEntre, surveillance.videur, surveillance.alertes, surveillance.vague, surveillance.tourniquet, surveillance.chauffe, surveillance.revient, surveillance.fuite, surveillance.nuitDeGarde,
   ]),
   chapter('L’attaque', 'Red Team : ouvrir une porte pour mieux la fermer.', [porteB]),
-  chapter('L’enquête', 'OSINT : trouver des preuves.', [enqueteMail]),
+  chapter('L’enquête', 'Blue Team : remonter du premier mail au rapport.', [
+    enquete.fauxMail, enquete.enveloppe, enqueteMail, enquete.quiAClique, enquete.pieceJointe, enquete.photoBavarde, enquete.preuves, enquete.chronologie, enquete.dossier,
+  ]),
 ]
 export const MISSIONS: Mission[] = CHAPTERS.flatMap((c) => c.missions)
