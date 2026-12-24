@@ -11,6 +11,7 @@ import { mails } from './mails'
 import { porteB } from './porte-b'
 import { premierJour } from './premier-jour'
 import * as reseau from './reseau'
+import * as surveillance from './surveillance'
 
 /** Dans l'ordre de la campagne. Le premier niveau d'un chapitre est toujours ouvert ; réussir un niveau ouvre le suivant. */
 const chapter = (title: string, role: string, missions: Mission[]): Chapter => ({
@@ -26,6 +27,9 @@ export const CHAPTERS: Chapter[] = [
   ]),
   chapter('Les barrières', 'Blue Team : filtrer, chiffrer, sauvegarder.', [
     barrieres.portesOuvertes, barrieres.pareFeu, barrieres.pareFeuPrecis, barrieres.espion, barrieres.chiffrer, barrieres.certificat, barrieres.sauvegarde, barrieres.miseAJour, barrieres.durcir,
+  ]),
+  chapter('La surveillance', 'Blue Team : voir l’attaque, réagir, nettoyer.', [
+    surveillance.journal, surveillance.compter, surveillance.estEntre, surveillance.videur, surveillance.alertes, surveillance.vague, surveillance.tourniquet, surveillance.chauffe, surveillance.revient, surveillance.fuite, surveillance.nuitDeGarde,
   ]),
   chapter('L’attaque', 'Red Team : ouvrir une porte pour mieux la fermer.', [porteB]),
   chapter('L’enquête', 'OSINT : trouver des preuves.', [enqueteMail]),

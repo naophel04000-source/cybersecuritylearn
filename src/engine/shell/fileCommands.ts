@@ -193,10 +193,13 @@ const grep: Run = (ctx) => {
 }
 
 const sort: Run = (ctx) => {
-  const { on, rest } = options(ctx, 'rnu')
-  const value = (l: string) => parseFloat(l) || 0
+  const { on, values, rest } = options(ctx, 'rnu', 'tk')
+  const column = values.get('k')
+  if (column && !/^\d+/.test(column)) usage('-k attend un numéro de colonne')
+  const part = (l: string) => (column ? (values.has('t') ? l.split(values.get('t')!) : l.trim().split(/\s+/))[parseInt(column) - 1] ?? '' : l)
+  const value = (l: string) => parseFloat(part(l)) || 0
   const lines = inputs(ctx, rest).flatMap((i) => i.lines)
-  lines.sort((a, b) => (on.has('n') ? value(a) - value(b) : 0) || a.localeCompare(b, 'fr'))
+  lines.sort((a, b) => (on.has('n') ? value(a) - value(b) : column ? part(a).localeCompare(part(b), 'fr') : 0) || a.localeCompare(b, 'fr'))
   if (on.has('r')) lines.reverse()
   print(ctx, on.has('u') ? [...new Set(lines)] : lines)
 }

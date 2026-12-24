@@ -1,17 +1,15 @@
-import type { Mission, World } from '../engine/mission'
+import type { Mission } from '../engine/mission'
 import type { Machine } from '../engine/machine'
 import { accountsOf, isOn, knows, loaded, readRoot, setPassword, sshOption, trusts } from '../engine/host'
 import { hashPassword, sha256 } from '../engine/crypto'
 import { ADMIN } from '../engine/shell/disk'
 import { get } from '../engine/shell/files'
-import { act, demo, find, has, modeOf, pick, put, server, shown, user, withKey } from './level'
+import { act, demo, find, has, modeOf, onServer, pick, put, server, shown, user, withKey, type Setup } from './level'
 import { office } from './office'
 
 /** Blue Team, première partie : qui a le droit de quoi, et comment il le prouve. */
 const HOST = 'serveur.quai9.lan'
 const SSHD = '/etc/ssh/sshd_config'
-type Setup = NonNullable<Mission['setup']>
-const onServer = (prepare: (m: Machine, w: World) => void): Setup => (m, w) => { if (m.device === 'serveur') prepare(m, w) }
 const ownerOf = (m: Machine, path: string) => get(m, 'root', path).owner
 const accountOf = (m: Machine, name: string) => accountsOf(m).find((a) => a.name === name)
 

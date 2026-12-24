@@ -1,22 +1,14 @@
 import type { Mission, World } from '../engine/mission'
-import type { Machine } from '../engine/machine'
-import { allowed, firewallOn, isOn, knows, openPorts, passwordAllowed, readRoot, rulesOf, saveRules, setFirewall, setPassword, sshOption, trusts } from '../engine/host'
+import { allowed, firewallOn, isOn, knows, openPorts, passwordAllowed, readRoot, rulesOf, setPassword, sshOption, trusts } from '../engine/host'
 import { encrypt, sha256 } from '../engine/crypto'
 import { certificate, INSTALLED, OFFERED, outdated } from '../engine/shell/serverCommands'
-import { act, demo, example, find, has, modeOf, pick, put, server, shown, user, withKey } from './level'
+import { act, demo, example, find, has, modeOf, onServer, open, pick, put, rules, server, shown, user, withKey, type Setup } from './level'
 import { ipOf, office, SELF } from './office'
 
 /** Blue Team, deuxième partie : réduire ce qui dépasse, filtrer, chiffrer, sauvegarder, mettre à jour. */
 const HOST = 'serveur.quai9.lan'
 const SSHD = '/etc/ssh/sshd_config'
 const ROBOT = '198.51.100.23'
-type Setup = NonNullable<Mission['setup']>
-const onServer = (prepare: (m: Machine, w: World) => void): Setup => (m, w) => { if (m.device === 'serveur') prepare(m, w) }
-/** Le bureau, avec d'autres services installés sur le serveur. */
-const open = (w: World, ...ports: number[]) => {
-  w.net.devices.find((d) => d.id === 'serveur')!.ports = ports
-  return w
-}
 
 export const portesOuvertes: Mission = {
   id: 'portes-ouvertes',
@@ -153,10 +145,6 @@ export const pareFeu: Mission = {
   ], { seat: 'serveur', build: () => open(example(1302), 22, 80, 3306) })],
 }
 
-const rules = (m: Machine, ...more: { action: 'allow' | 'deny'; port: string; from?: string }[]) => {
-  saveRules(m, more.map((r) => ({ proto: r.port === 'any' ? 'any' : 'tcp', from: '0.0.0.0/0', ...r })))
-  setFirewall(m, true)
-}
 export const pareFeuPrecis: Mission = {
   id: 'pare-feu-precis',
   title: 'Entrée du personnel',

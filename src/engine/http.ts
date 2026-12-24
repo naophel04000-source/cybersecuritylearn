@@ -1,5 +1,6 @@
 import { deviceById, isIp, route, type Network, type Route } from './network'
-import { blocked, fromHosts, openPorts, readRoot } from './host'
+import { blocked, fromHosts, openPorts, readRoot, swamped } from './host'
+import { fromDisk } from '../sites/serveur'
 import { SITES } from '../sites'
 import { HOST, serve, type Page } from '../sites/amarre'
 
@@ -33,6 +34,7 @@ export function request(net: Network, device: string, input: string, agent = 'Mo
   const port = scheme.toLowerCase() === 'https' ? 443 : 80
   if (blocked(net, target, deviceById(net, device).nics[0]!.ip, port)) return { url, status: 0, html: '', ip, route: trip, error: 'timeout' }
   if (!openPorts(net, target).includes(port)) return { url, status: 0, html: '', ip, route: trip, error: 'refused' }
+  if (swamped(net, target)) return { url, status: 503, html: '<h1>503 Service Temporarily Unavailable</h1><p>Le serveur est débordé.</p>', ip, route: trip }
   const name = isIp(host) ? Object.entries(net.dns ?? {}).find(([, a]) => a === ip)?.[0] : host.toLowerCase()
   if (name === HOST && net.server) {
     const query = input.match(/\?[^#]*/)?.[0] ?? ''
@@ -42,6 +44,8 @@ export function request(net: Network, device: string, input: string, agent = 'Mo
     const res = serve(net.server, from, where, query, agent)
     return { url, ip, route: trip, ...res, to: res.to && `${scheme.toLowerCase()}://${host}${res.to}` }
   }
+  const disk = net.hosts?.[target]
+  if (name === 'serveur.quai9.lan' && disk) return { url, ip, route: trip, ...fromDisk(disk, path || '/') }
   const site = SITES[name ?? '']
   const page = site && Object.hasOwn(site, path || '/') ? site[path || '/'] : undefined
   const made = typeof page === 'function' ? page(net) : page

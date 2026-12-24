@@ -1,10 +1,11 @@
 import { fromBase64, decrypt, encrypt, hashPassword, sha256, toBase64 } from '../crypto'
-import { accountsOf, allowed, authLog, banned, blocked, failures, firewallOn, isOn, jail, knows, openPorts, passwordAllowed, policyOf, processes, publicKey, readRoot, rulesOf, saveRules, SERVICES, setFirewall, setHash, setPassword, setPolicy, setService, sshOption, trusts, userAllowed, type Rule } from '../host'
+import { accountsOf, allowed, authLog, banned, blocked, failures, firewallOn, isOn, jail, knows, openPorts, passing, passwordAllowed, policyOf, processes, publicKey, readRoot, rulesOf, saveRules, SERVICES, setFirewall, setHash, setPassword, setPolicy, setService, sshOption, trusts, userAllowed, type Rule } from '../host'
 import type { Machine, ShellOutput } from '../machine'
+import { request } from '../http'
 import { deviceById, isIp, route, toInt, toIp } from '../network'
 import { select, SqlError, type Row } from '../sql'
 import { ask, error, inputs, options, print, session, toLines, toText, usage, type Context, type Run } from './context'
-import { dir, fail, get, join, list, messageOf, read, remove, write } from './files'
+import { dir, fail, get, join, list, makeDir, messageOf, read, remove, write } from './files'
 import { address } from './networkCommands'
 
 const needRoot = (ctx: Context, why = 'il faut être root. Ajoute sudo devant') => ctx.user === 'root' || fail(why)
@@ -30,7 +31,8 @@ function reachSsh(ctx: Context, host: string) {
   const from = deviceById(net, machine.device).nics[0]!.ip
   const cannot = (why: string) => fail(`connect to host ${host} port 22: ${why}`)
   if (!trip.ok) cannot('No route to host')
-  if (blocked(net, id, from, 22)) cannot('Connection timed out')
+  // ufw jette le paquet sans répondre ; fail2ban, lui, refuse.
+  if (blocked(net, id, from, 22)) cannot(banned(net.hosts![id]!).includes(from) ? 'Connection refused' : 'Connection timed out')
   const target = net.hosts?.[id]
   if (!target || !openPorts(net, id).includes(22)) return cannot('Connection refused')
   return { target, ip, from, id }
@@ -291,13 +293,22 @@ const kill: Run = (ctx) => {
 }
 
 const crontab: Run = (ctx) => {
-  const { on, values } = options(ctx, 'lr', 'u')
+  const { on, values } = options(ctx, 'lre', 'u')
   const user = values.get('u') ?? ctx.user
   if (values.has('u')) needRoot(ctx, 'must be privileged to use -u')
   const path = `/var/spool/cron/crontabs/${user}`
+  if (on.has('e')) {
+    // crontab tourne avec les droits de root : chacun peut écrire sa propre liste.
+    makeDir(ctx.machine, 'root', '/var/spool/cron/crontabs', true)
+    if (!exists(ctx.machine, 'root', path)) write(ctx.machine, 'root', path, '# minute heure jour mois jour-de-la-semaine commande\n')
+    Object.assign(get(ctx.machine, 'root', path), { owner: user, mode: 0o600 })
+    ctx.result.edit = path
+    session(ctx.machine).asRoot = path
+    return
+  }
   if (!exists(ctx.machine, 'root', path)) fail(`no crontab for ${user}`)
   if (on.has('r')) return remove(ctx.machine, 'root', path)
-  if (!on.has('l')) return usage('-l affiche les tâches, -r les supprime')
+  if (!on.has('l')) return usage('-l affiche les tâches, -e les modifie, -r les supprime')
   print(ctx, toLines(readRoot(ctx.machine, path)))
 }
 
@@ -355,8 +366,8 @@ const awk: Run = (ctx) => {
   const [program = '', ...paths] = rest
   const [, condition = '', action] = program.match(/^\s*([^{]*?)\s*(?:\{\s*print\s*([^}]*?)\s*;?\s*\})?\s*$/) ?? usage('ici, awk lit : awk \'{print $1}\' fichier')
   if (!condition && action === undefined) return usage('ici, awk lit : awk \'{print $1}\' fichier')
-  const field = (line: string, parts: string[], text: string) => (text === '$0' ? line : text === '$NF' ? parts.at(-1) ?? '' : text === 'NR' ? '' : text.startsWith('$') ? parts[Number(text.slice(1)) - 1] ?? '' : text.replace(/^"|"$/g, ''))
-  const [, left, op, right] = condition.match(/^(\$\w+)\s*(==|!=|>=|<=|>|<|~)\s*(.+)$/) ?? []
+  const field = (line: string, parts: string[], text: string) => (text === '$0' ? line : text === '$NF' ? parts.at(-1) ?? '' : /^\$\(NF-\d+\)$/.test(text) ? parts.at(-1 - Number(text.slice(5, -1))) ?? '' : text.startsWith('$') ? parts[Number(text.slice(1)) - 1] ?? '' : text.replace(/^"|"$/g, ''))
+  const [, left, op, right] = condition.match(/^(\$\w+|\$\(NF-\d+\))\s*(==|!=|>=|<=|>|<|~)\s*(.+)$/) ?? []
   const pattern = condition.match(/^\/(.*)\/$/)?.[1]
   if (condition && !left && pattern === undefined) return usage(`condition illisible : « ${condition} »`)
   const keeps = (line: string, parts: string[]) => {
@@ -374,7 +385,7 @@ const awk: Run = (ctx) => {
       print(ctx, lines.flatMap((line) => {
         const parts = by ? line.split(by) : line.trim().split(/\s+/)
         if (!keeps(line, parts)) return []
-        return [action ? action.split(',').map((group) => (group.match(/"[^"]*"|\$\w+/g) ?? []).map((t) => field(line, parts, t)).join('')).join(' ') : line]
+        return [action ? action.split(',').map((group) => (group.match(/"[^"]*"|\$\(NF-\d+\)|\$\w+/g) ?? []).map((t) => field(line, parts, t)).join('')).join(' ') : line]
       }))
   } catch (e) {
     if (e instanceof SyntaxError) return usage('motif illisible entre les barres /')
@@ -503,6 +514,21 @@ const sqlite: Run = (ctx) => {
   }
 }
 
+// ——— Charge
+/** ApacheBench : `n` demandes d'un coup. Le site répond pour de vrai ; la limite de nginx en refuse une partie. */
+const ab: Run = (ctx) => {
+  const { values, rest } = options(ctx, '', 'nc')
+  const url = rest[0] ?? usage('il manque l’adresse du site')
+  const [n, c] = [Number(values.get('n') ?? 1), Number(values.get('c') ?? 1)]
+  if (!(n >= 1 && n <= 5000 && c >= 1 && c <= n)) usage('-n : nombre de demandes, 5000 au plus. -c : combien à la fois')
+  const res = request(ctx.net, ctx.machine.device, url)
+  if (res.error || !res.ip) return fail(`apr_socket_connect(): ${res.error === 'dns' ? 'Name or service not known' : 'Connection refused (111)'}`)
+  const m = ctx.net.devices.find((d) => d.nics.some((nic) => nic.ip === res.ip))
+  const time = n / 460
+  const ok = passing(m && ctx.net.hosts?.[m.id], n, time)
+  print(ctx, ['This is ApacheBench, Version 2.3', `Benchmarking ${new URL(res.url).hostname} (be patient).....done`, '', `Concurrency Level:      ${c}`, `Time taken for tests:   ${time.toFixed(3)} seconds`, `Complete requests:      ${n}`, ...(ok < n ? [`Non-2xx responses:      ${n - ok}`] : []), `Requests per second:    ${(n / time).toFixed(1)} [#/sec] (mean)`])
+}
+
 // ——— Mises à jour
 /** Versions installées, et versions proposées : une ligne « nom version » par paquet. */
 export const INSTALLED = '/var/lib/dpkg/status'
@@ -563,7 +589,7 @@ const ipcalc: Run = (ctx) => {
 
 export const SERVER_COMMANDS: Record<string, Run> = {
   ssh, 'ssh-keygen': keygen, 'ssh-copy-id': copyId, ufw, nginx, systemctl, 'fail2ban-client': fail2ban, ps, kill, crontab, last,
-  passwd, deluser, userdel: deluser, chown, awk, sha256sum: sha, base64, john, openssl, tcpdump, exiftool, sqlite3: sqlite, apt, dhclient, ipcalc,
+  passwd, deluser, userdel: deluser, chown, awk, sha256sum: sha, base64, john, openssl, tcpdump, exiftool, sqlite3: sqlite, apt, ab, dhclient, ipcalc,
 }
 /** Un pare-feu activé sans règle SSH coupe aussi celui qui l'active. */
 export const cutOff = (ctx: Pick<Context, 'net' | 'machine'>) => {

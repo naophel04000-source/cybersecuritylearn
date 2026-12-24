@@ -101,7 +101,10 @@ const ss: Run = (ctx) => {
     return on.has('p') && ctx.user === 'root' && p ? `users:(("${name ?? p.cmd.split(' ')[0]!.split('/').at(-1)}",pid=${p.pid},fd=3))` : ''
   }
   const row = (...cells: string[]) => cells.map((c, i) => c.padEnd([8, 8, 8, 20, 19, 0][i]!)).join('').trimEnd()
-  print(ctx, [row('State', 'Recv-Q', 'Send-Q', 'Local Address:Port', 'Peer Address:Port', on.has('p') ? 'Process' : ''), ...ports.map((p) => row('LISTEN', '0', '128', `0.0.0.0:${p}`, '0.0.0.0:*', owner(p)))])
+  // Avec -l, ce qui écoute ; sans -l, les conversations en cours ; avec -a, les deux.
+  const me = deviceById(ctx.net, ctx.machine.device).nics[0]!.ip
+  const talks = on.has('l') ? [] : processes(ctx.machine).filter((p) => p.to).map((p) => row('ESTAB', '0', '0', `${me}:${41000 + (p.pid % 9000)}`, p.to!, on.has('p') && ctx.user === 'root' ? `users:(("${p.cmd.split(' ')[0]!.split('/').at(-1)}",pid=${p.pid},fd=5))` : ''))
+  print(ctx, [row('State', 'Recv-Q', 'Send-Q', 'Local Address:Port', 'Peer Address:Port', on.has('p') ? 'Process' : ''), ...(on.has('l') || on.has('a') || !on.size ? ports.map((p) => row('LISTEN', '0', '128', `0.0.0.0:${p}`, '0.0.0.0:*', owner(p))) : []), ...talks])
 }
 
 const reverse = (ip: string) => `${ip.split('.').reverse().join('.')}.in-addr.arpa`
@@ -166,7 +169,7 @@ const curl: Run = (ctx) => {
   const body = page.to && !on.has('L') ? [] : toLines(page.html)
   const lines = on.has('I')
     ? [
-        `HTTP/1.1 ${page.status} ${{ 200: 'OK', 302: 'Found', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 500: 'Internal Server Error' }[page.status] ?? ''}`,
+        `HTTP/1.1 ${page.status} ${{ 200: 'OK', 302: 'Found', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 500: 'Internal Server Error', 503: 'Service Temporarily Unavailable' }[page.status] ?? ''}`,
         'Server: nginx/1.24.0 (Ubuntu)',
         `Date: ${new Date().toUTCString()}`,
         `Content-Type: text/${page.plain ? 'plain' : 'html'}; charset=utf-8`,

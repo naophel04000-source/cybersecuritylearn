@@ -10,6 +10,7 @@ mkdirSync('e2e/out', { recursive: true })
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' })
 const { MISSIONS } = await vite.ssrLoadModule('/src/missions/index.ts')
 const { boot } = await vite.ssrLoadModule('/src/missions/demo.ts')
+const { shell } = await vite.ssrLoadModule('/src/engine/shell/index.ts')
 const only = process.argv.slice(2)
 const [width, height] = (process.env.SIZE ?? '1280x720').split('x').map(Number)
 const todo = MISSIONS.filter((m) => (only.length ? only.includes(m.id) : m.steps.some((s) => s.solve || s.expects === 'run') || m.demos?.length === 0 || m.steps.every((s) => ['text', 'choice'].includes(s.expects))))
@@ -43,7 +44,11 @@ async function play(m) {
     const ticket = page.locator('.ticket')
     assert.ok(await ticket.evaluate((e) => [e, ...e.children].every((c) => c.scrollWidth <= c.clientWidth + 1) && (innerWidth < 860 || e.scrollHeight <= e.clientHeight + 1)), `${m.id} étape ${i + 1} : le ticket déborde`)
     await page.screenshot({ path: `e2e/out/niveau-${m.id}-${i + 1}.png` })
+    // Les mêmes gestes, joués aussi ici : les réponses dépendent parfois de ce qui vient d'être changé.
+    const twin = hosts[step.seat ?? 'poste']
     for (const move of step.solve?.(w) ?? []) {
+      if (typeof move === 'string') shell.execute(twin, w.net, move)
+      else shell.writeFile(twin, move.path, move.edit(shell.readFile(twin, move.path) ?? ''))
       if (typeof move === 'string') {
         await page.locator('#cmd').fill(move)
         await page.locator('#cmd').press('Enter')

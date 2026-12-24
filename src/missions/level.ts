@@ -1,6 +1,6 @@
-import type { Answer, Move, Run, Step, World } from '../engine/mission'
+import type { Answer, Mission, Move, Run, Step, World } from '../engine/mission'
 import type { Machine } from '../engine/machine'
-import { publicKey } from '../engine/host'
+import { publicKey, saveRules, setFirewall } from '../engine/host'
 import { get, locate, makeDir, write } from '../engine/shell/files'
 import type { Demo } from './demo'
 import { ipOf, office } from './office'
@@ -32,6 +32,19 @@ export const pick = ({ among, ...s }: Base & { among: [string, string | null][] 
 
 export const shown = (a: Run, ...texts: string[]) => texts.every((t) => a.lines.some((l) => l.includes(t)))
 export const server = (w: World) => w.net.hosts!.serveur!
+
+export type Setup = NonNullable<Mission['setup']>
+export const onServer = (prepare: (m: Machine, w: World) => void): Setup => (m, w) => { if (m.device === 'serveur') prepare(m, w) }
+/** Le bureau, avec d'autres services installés sur le serveur. */
+export const open = (w: World, ...ports: number[]) => {
+  w.net.devices.find((d) => d.id === 'serveur')!.ports = ports
+  return w
+}
+/** Pare-feu déjà allumé, avec ces règles. */
+export const rules = (m: Machine, ...more: { action: 'allow' | 'deny'; port: string; from?: string }[]) => {
+  saveRules(m, more.map((r) => ({ proto: r.port === 'any' ? 'any' : 'tcp', from: '0.0.0.0/0', ...r })))
+  setFirewall(m, true)
+}
 
 /** Dépose un fichier, dossiers compris. */
 export function put(m: Machine, path: string, content: string, owner = 'admin', mode = 0o644) {

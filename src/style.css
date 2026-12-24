@@ -80,8 +80,11 @@ header .here span { color: var(--yellow); font-weight: 700; }
 .steps [data-state='now'] { background: #fff; }
 .ticket h1 { font-size: 1.3rem; line-height: 1.3; font-weight: 700; text-wrap: balance; }
 /* Une commande courte ne se coupe pas ; une longue revient à la ligne dans son propre cadre. */
-.ticket code { display: inline-block; max-width: 100%; padding: .05em .35em; border-radius: 4px; background: var(--ink); color: #fff; font: .9em/1.35 var(--mono); }
+.glue { white-space: nowrap; }
+.glue code { white-space: normal; }
+.ticket code { display: inline-block; max-width: calc(100% - .6em); padding: .05em .35em; border-radius: 4px; background: var(--ink); color: #fff; font: .9em/1.35 var(--mono); }
 .ticket code span { white-space: nowrap; }
+.ticket code wbr { white-space: normal; }
 .term { padding: 0; border: 0; background: none; font-weight: inherit; text-decoration: underline dotted 2px; text-underline-offset: 3px; }
 .ticket :focus-visible { outline-color: var(--ink); }
 .ticket table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 5px; font-size: .82rem; line-height: 1.3; }

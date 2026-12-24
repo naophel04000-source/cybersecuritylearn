@@ -153,8 +153,31 @@ export function authLog(m: Machine, text: string) {
   }
 }
 
+// ——— Limite de débit (nginx)
+/** Ce que `limit_req` laisse passer : un débit par seconde, et une réserve pour les rafales. */
+export function limitOf(m: Machine): { rate: number; burst: number } | null {
+  const text = loaded(m, 'nginx').replace(/#.*/g, '')
+  const [, zone, burst] = text.match(/\blimit_req\s+zone=(\w+)(?:\s+burst=(\d+))?/) ?? []
+  const [, count, unit] = zone ? text.match(new RegExp(`limit_req_zone\\s+\\S+\\s+zone=${zone}:\\S+\\s+rate=(\\d+)r/([sm])`)) ?? [] : []
+  return count ? { rate: Number(count) / (unit === 'm' ? 60 : 1), burst: Number(burst ?? 0) } : null
+}
+
+/** Sur `n` demandes en `time` secondes : une passe, puis la réserve, puis une à chaque fois que le débit l'autorise. */
+export const passing = (m: Machine | undefined, n: number, time: number) => {
+  const limit = m && limitOf(m)
+  return limit ? Math.min(n, 1 + limit.burst + Math.floor(limit.rate * time)) : n
+}
+const CAPACITY = 500
+/** Trop de demandes arrivent jusqu'à nginx : le pare-feu et la limite de débit en arrêtent, ou pas. */
+export function swamped(net: Network, id: string) {
+  const m = net.hosts?.[id]
+  if (!m || !net.flood) return false
+  const { from, rate } = net.flood
+  return from.filter((ip) => allowed(m, ip, 80)).length * Math.min(rate, limitOf(m)?.rate ?? rate) > CAPACITY
+}
+
 // ——— Processus
-export type Proc = { pid: number; user: string; cpu: number; mem: number; cmd: string; /** Fichier cron qui le relance. */ from?: string; port?: number }
+export type Proc = { pid: number; user: string; cpu: number; mem: number; cmd: string; /** Fichier cron qui le relance. */ from?: string; port?: number; /** Machine à laquelle il est connecté, « ip:port ». */ to?: string }
 export function processes(m: Machine): Proc[] {
   const base: Proc[] = [
     { pid: 1, user: 'root', cpu: 0, mem: 0.6, cmd: '/sbin/init' },

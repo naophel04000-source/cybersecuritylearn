@@ -2,13 +2,17 @@ import { Fragment, useEffect, useState } from 'react'
 import { HINT_COST, type Mission, type Progress } from '../engine/mission'
 import { GLOSSARY } from '../glossary'
 
+/** Sur un téléphone, une longue adresse web tient en se coupant après une barre. */
+const breakable = (word: string) => (word.length > 30 ? word.split(/(?<=\w\/)(?=\w)/).map((bit, i) => <Fragment key={i}>{i > 0 && <wbr />}{bit}</Fragment>) : word)
+
 /** `code` devient du code, [terme] un mot cliquable. */
 export function Rich({ text, onTerm }: { text: string; onTerm: (term: string) => void }) {
-  // Le point qui suit une commande n'en fait pas partie, et une ponctuation double ne commence jamais une ligne.
-  return text.replace(/`\.$/, '`').replace(/ (?=[:;?!»])|(?<=«) /g, '\u00a0').split(/(`[^`]+`|\[[^\]]+\])/).map((part, i) => {
+  // Le point qui suit une commande n'en fait pas partie, et une ponctuation ne commence jamais une ligne.
+  return text.replace(/`\.$/, '`').replace(/ (?=[:;?!»])|(?<=«) /g, '\u00a0').split(/(`[^`]+`(?:[.,)]|\u00a0[:;?!»])?|\[[^\]]+\])/).map((part, i) => {
     const inner = part.slice(1, -1)
+    const [, command, after] = part.match(/^`([^`]+)`(.*)$/) ?? []
     // Une longue commande revient à la ligne entre deux mots, jamais au milieu d'une option comme -a.
-    if (part.startsWith('`')) return <code key={i}>{inner.split(' ').map((word, j) => <Fragment key={j}>{j > 0 && ' '}<span>{word}</span></Fragment>)}</code>
+    if (command) return <span key={i} className="glue"><code>{command.split(' ').map((word, j) => <Fragment key={j}>{j > 0 && ' '}<span>{breakable(word)}</span></Fragment>)}</code>{after}</span>
     if (part.startsWith('[')) return <button key={i} type="button" className="term" onClick={() => onTerm(inner)}>{inner}</button>
     return part
   })
