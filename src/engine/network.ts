@@ -1,4 +1,5 @@
 import type { Machine } from './machine'
+import { wired } from './switch'
 
 export type Nic = { dev: string; ip: string; prefix: number; mac: string; lan: string }
 export type Neighbour = { ip: string; mac: string }
@@ -13,6 +14,8 @@ export type Device = {
   ports?: number[]
   /** Câble débranché : plus aucun signal. */
   unplugged?: boolean
+  /** Système de l'appareil, quand ce n'est pas Linux : on s'y connecte par ssh. */
+  os?: 'windows' | 'ios'
 }
 /** Le PC qu'un client a posé sur l'établi : « pc-nina » appartient à nina. */
 export const isClientPc = (id: string) => id.startsWith('pc-')
@@ -34,6 +37,12 @@ export const deviceById = (net: Network, id: string) => {
   return device
 }
 
+/** Le switch d'étage sépare les VLAN et coupe des prises : deux appareils du même plan peuvent ne plus se voir. */
+const connected = (net: Network, a: string, b: string) => {
+  const ios = net.hosts?.['switch-etage']?.ios
+  return !ios || wired(ios, a, b)
+}
+
 /** `path` liste les appareils traversés, switch compris. `routers` compte les routers franchis. */
 export type Route = { ok: boolean; path: string[]; routers: number }
 
@@ -50,7 +59,7 @@ export function route(net: Network, fromId: string, dst: string): Route {
     const nic = direct ?? device.nics.find((n) => nextIp && sameNetwork(n.ip, nextIp, n.prefix))
     const mac = device.arp?.find((a) => a.ip === nextIp)?.mac
     const next = nic && net.devices.find((d) => d.nics.some((n) => n.lan === nic.lan && (mac ? n.mac === mac : n.ip === nextIp)))
-    if (!nic || !next || routers > 63) return { ok: false, path, routers }
+    if (!nic || !next || routers > 63 || !connected(net, device.id, next.id)) return { ok: false, path, routers }
     const link = net.lans[nic.lan]
     if (link) path.push(link)
     path.push(next.id)
@@ -69,7 +78,7 @@ export function neighbours(net: Network, id: string, contacted: string[]): (Neig
     const ip = direct ? dst : device.gateway
     if (!ip || table.some((a) => a.ip === ip) || device.nics.some((n) => n.ip === ip)) continue
     const lan = (direct ?? device.nics[0])?.lan
-    const mac = net.devices.flatMap((d) => d.nics).find((n) => n.lan === lan && n.ip === ip)?.mac ?? null
+    const mac = net.devices.find((d) => connected(net, id, d.id) && d.nics.some((n) => n.lan === lan && n.ip === ip))?.nics.find((n) => n.ip === ip)?.mac ?? null
     table.push({ ip, mac })
   }
   return table

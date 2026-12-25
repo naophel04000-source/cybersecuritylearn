@@ -25,6 +25,7 @@ export const SERVICES: Record<string, Service> = {
   mysql: { ports: [3306], process: 'mysqld', label: 'MySQL Community Server' },
   fail2ban: { ports: [], process: 'fail2ban-server', label: 'Fail2Ban Service', conf: '/etc/fail2ban/jail.local' },
   cron: { ports: [], process: 'cron', label: 'Regular background program processing daemon' },
+  'wg-quick@wg0': { ports: [], process: '', label: 'WireGuard via wg-quick(8) for wg0', conf: '/etc/wireguard/wg0.conf' },
 }
 export const serviceOf = (port: number) => Object.keys(SERVICES).find((s) => SERVICES[s]!.ports.includes(port))
 export const isOn = (m: Machine, service: string) => m.services?.[service]?.on ?? true
@@ -69,6 +70,26 @@ export function allowed(m: Machine, ip: string, port: number) {
   return rule ? ['allow', 'limit'].includes(rule.action) : policyOf(m) === 'allow'
 }
 export const blocked = (net: Network, id: string, ip: string, port: number) => !!net.hosts?.[id] && !allowed(net.hosts[id]!, ip, port)
+
+// ——— VPN (WireGuard)
+export const WG = 'wg-quick@wg0'
+/** 44 caractères, comme une vraie clé WireGuard. */
+export const wgKey = (from: string) => `${toBase64((sha256(from).match(/../g) ?? []).map((x) => String.fromCharCode(33 + (parseInt(x, 16) % 90))).join('')).slice(0, 42).replace(/[+/]/g, 'x')}w=`
+export type Peer = { key: string; ips: string }
+/** Le tunnel tel qu'il tourne, ou tel qu'un fichier le décrit : seuls les appareils dont la clé publique est écrite peuvent entrer. */
+export function tunnel(m: Machine, conf = loaded(m, WG)): { port: number; peers: Peer[] } | null {
+  const text = conf.replace(/#.*/g, '')
+  if (!text.trim() || !isOn(m, WG)) return null
+  const value = (part: string, key: string) => part.match(new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*$`, 'im'))?.[1] ?? ''
+  return { port: Number(value(text, 'ListenPort') || 51820), peers: text.split(/^\s*\[Peer\]/im).slice(1).map((part) => ({ key: value(part, 'PublicKey'), ips: value(part, 'AllowedIPs') })) }
+}
+/** Un paquet UDP passe-t-il le pare-feu ? */
+export const udpOpen = (m: Machine, port: number) => !firewallOn(m) || (rulesOf(m).find((r) => r.proto !== 'tcp' && r.from === '0.0.0.0/0' && (r.port === 'any' || r.port.split(',').includes(String(port))))?.action ?? policyOf(m)) === 'allow'
+/** Les appareils vraiment connectés : clé acceptée, et port joignable. */
+export const inTunnel = (m: Machine) => {
+  const wg = tunnel(m)
+  return wg && udpOpen(m, wg.port) ? wg.peers.filter((p) => m.peers?.[p.key]) : []
+}
 
 // ——— Fail2ban
 /** Valeur d'une option dans la section [sshd] (ou [DEFAULT]) de jail.local. */

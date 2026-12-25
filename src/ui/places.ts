@@ -96,7 +96,7 @@ export const SITES: Record<SiteId, Site> = {
       'poste>switch': down(-270, 2, 162, RISER), 'lea>switch': down(-320, 1, 162), 'nina>switch': down(190, 1, 170),
       'timo>switch': down(630, 1, 178), 'imprimante>switch': down(390, 1, 178), 'borne>switch': [[225, -40], [225, 88], [RISER, 88], [RISER, 262], [162, 262], [162, 334]],
       'serveur>switch': [[-232, 296], [-232, 266], [166, 266], [166, 334]], 'sauvegardes>switch': [[-88, 334], [-88, 266], [166, 266], [166, 334]],
-      'switch>router': [[202, 346], [414, 346]], ...outside(440),
+      'switch-etage>switch': [[RISER, 182], [RISER, 262], [162, 262], [162, 334]], 'switch>router': [[202, 346], [414, 346]], ...outside(440),
     },
   },
   siege: {
@@ -106,16 +106,16 @@ export const SITES: Record<SiteId, Site> = {
     places: {
       poste: put('bureau', -640, 2, [-410, -80]), imprimante: put('imprimante', -350, 1, [250, 110]), serveur: put('baies', -420, 0, [-322, 474]), switch: put('coeur', -290), router: put('router', -140, 0, [500, 480]), camera: put('camera', 0, 0, [880, 220]), phare: put('phare', 0, 0, [900, -10]),
       lea: put('bureau', -1010, 1), nina: put('bureau', -820, 1), timo: put('bureau', -630, 1), marc: put('bureau', -440, 1), oda: put('bureau', -440, 2), accueil: put('bureau', 430, 0),
-      ecrans: put('ecrans', -850, 2), base: put('serveur', -690), fichiers: put('serveur', -625), sauvegardes: put('serveur', -320),
+      ecrans: put('ecrans', -850, 2), annuaire: put('serveur', -755), base: put('serveur', -690), fichiers: put('serveur', -625), sauvegardes: put('serveur', -320),
       'switch-etage': put('switch', RISER - 400, 1), 'switch-haut': put('switch', RISER - 400, 2), parefeu: put('parefeu', 210), 'router-secours': put('router', -265), borne: put('borne', 200, 3),
     },
     cables: {
       'poste>switch': down(-410, 2, 102, RISER), 'oda>switch': down(-210, 2, 102, RISER),
       'lea>switch': down(-780, 1, 102), 'nina>switch': down(-590, 1, 102), 'timo>switch': down(-400, 1, 102), 'marc>switch': down(-210, 1, 102),
       'imprimante>switch': down(250, 1, 118), 'accueil>switch': [[660, 410], [660, 262], [118, 262], [118, 334]], 'borne>switch': [[225, -214], [225, -86], [RISER, -86], [RISER, 262], [102, 262], [102, 334]],
-      'serveur>switch': [[-322, 296], [-322, 266], [106, 266], [106, 334]], 'base>switch': [[-518, 334], [-518, 266], [106, 266], [106, 334]],
+      'serveur>switch': [[-322, 296], [-322, 266], [106, 266], [106, 334]], 'annuaire>switch': [[-583, 334], [-583, 266], [106, 266], [106, 334]], 'base>switch': [[-518, 334], [-518, 266], [106, 266], [106, 334]],
       'fichiers>switch': [[-453, 334], [-453, 266], [106, 266], [106, 334]], 'sauvegardes>switch': [[-148, 334], [-148, 266], [106, 266], [106, 334]],
-      'switch>router': [[142, 346], [474, 346]], ...outside(500),
+      'switch-etage>switch': [[RISER, 182], [RISER, 262], [102, 262], [102, 334]], 'switch>router': [[142, 346], [474, 346]], ...outside(500),
     },
   },
 }

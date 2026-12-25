@@ -53,6 +53,7 @@ export const MANUAL: Record<string, Page> = {
   ufw: page('Sécurité', 'Le pare-feu. status, enable, allow, deny, delete, default.', 'sudo ufw allow 22/tcp'),
   'fail2ban-client': page('Sécurité', 'Montre les adresses bannies.', 'sudo fail2ban-client status sshd'),
   john: page('Sécurité', 'Essaie une liste de mots de passe contre des empreintes.', 'john --wordlist=mots.txt empreintes.txt'),
+  wg: page('Sécurité', 'Montre le VPN WireGuard : qui a le droit d’entrer, et qui est connecté.', 'sudo wg show'),
   systemctl: page('Système', 'Gère les services : status, start, stop, restart, enable, disable.', 'systemctl status nginx'),
   nginx: page('Système', 'Le serveur web. -t vérifie sa configuration.', 'sudo nginx -t'),
   ps: page('Système', 'Liste les processus en cours.', 'ps aux'),

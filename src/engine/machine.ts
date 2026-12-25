@@ -1,6 +1,9 @@
+import type { Domain } from './domain'
 import type { Proc } from './host'
 import type { Response } from './http'
 import type { Network } from './network'
+import type { Cli } from './shell/cisco'
+import type { Switch } from './switch'
 import type { Output } from './terminal'
 
 /** Contrat partagé : un poste a son propre disque, son utilisateur et son historique. */
@@ -25,6 +28,16 @@ export type Machine = {
   /** Ports des services installés, et processus ajoutés par la mission. */
   listens?: number[]
   procs?: Proc[]
+  /** Un serveur Windows et son annuaire : le terminal y est PowerShell. */
+  win?: Domain
+  /** Un switch : le terminal y parle Cisco IOS. */
+  ios?: Switch
+  /** Où en est cette connexion au switch : mode et ce qu'elle règle. */
+  cli?: Cli
+  /** Appareils qui frappent à la porte du VPN, par clé publique. */
+  peers?: Record<string, { from: string; ago: string; moved: string }>
+  /** Connexion ssh ouverte depuis ce poste : elle survit à un rechargement de la page. */
+  remote?: { device: string; ip: string; user: string; cli?: Cli }
 }
 
 export type ShellOutput = Output & {

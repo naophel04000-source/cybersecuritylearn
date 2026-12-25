@@ -8,10 +8,10 @@ export const guestsOf = (net: Net) => net.devices.map((d) => d.id).filter((id) =
 
 /** Place un point du dessin sur la page, en pourcentage du cadre du lieu. */
 export const percent = ({ box: [x0, y0, w, h] }: Site, x: number, y: number) => ({ left: `${((x - x0) / w) * 100}%`, top: `${((y - y0) / h) * 100}%` })
-/** Sur le plan, seuls les appareils dont les missions parlent ont une étiquette. */
-export const spotStyle = (site: SiteId, id: string) => {
+/** Sur le plan, seuls les appareils dont les missions parlent ont une étiquette, et celui qu'on montre ou qu'on règle à distance. */
+export const spotStyle = (site: SiteId, id: string, lit = false) => {
   const place = SITES[site].places[slot(id)]
-  return place && !EXTRAS[site].some((e) => e.id === id) ? percent(SITES[site], ...place.spot) : null
+  return place && (lit || !EXTRAS[site].some((e) => e.id === id)) ? percent(SITES[site], ...place.spot) : null
 }
 
 const cable = (site: Site, a: string, b: string): Points => site.cables[`${slot(a)}>${slot(b)}`] ?? [...(site.cables[`${slot(b)}>${slot(a)}`] ?? [])].reverse()
@@ -233,7 +233,7 @@ const BUILDINGS: Record<SiteId, ReactNode> = {
   ),
   siege: (
     <Tower site={SITES.siege} rooms={[[0, -900, -90, '#33406f'], [0, -90, 766, '#7fa6bd'], [1, -900, 766, '#e6cda6'], [2, -900, -520, '#352f5e'], [2, -520, -90, '#4a4378'], [2, -90, 766, '#d9bfa8'], [3, -400, 400, '#efd6ae']]}>
-      <path d="M-900 414H-90V420H-900Z" fill="#4a5796" /><g opacity=".9">{[-876, -826, -776, -726, -640, -590].map((x) => <Bay key={x} x={x} />)}</g>
+      <path d="M-900 414H-90V420H-900Z" fill="#4a5796" /><g opacity=".9">{[-876, -826, -776, -726].map((x) => <Bay key={x} x={x} />)}</g>
       {glass(-90, 420)}{glass(-90, 72)}
       {at(0, 1, windows([-860, -720, -580, -440, -300, 80, 220, 360, 500, 640], CITY))}{at(0, 3, windows([90, 260], CITY))}
       {at(320, 1, shelf)}{at(420, 1, plant)}{at(500, 1, shelf)}{at(600, 1, shelf)}

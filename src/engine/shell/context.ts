@@ -106,3 +106,11 @@ export function inputs(ctx: Context, paths: string[]) {
 export function ask(m: Machine, label: string, secret: boolean, then: (text: string, result: ShellOutput) => void) {
   session(m).ask = { label, secret, answer: then }
 }
+
+/** Une lettre de trop, oubliée, changée ou inversée. */
+export function near(a: string, b: string): boolean {
+  if (a.length > b.length) return near(b, a)
+  let i = 0
+  while (i < a.length && a[i] === b[i]) i++
+  return b.length - a.length > 1 ? false : a.length < b.length ? a.slice(i) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+}

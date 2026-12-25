@@ -81,8 +81,9 @@ export type Mission = {
   build: (seed: number, step: number) => World
   steps: Step[]
   recap: { term: string; text: string }[]
-  /** Commande à refaire sur une vraie machine Ubuntu. */
+  /** Commande à refaire pour de vrai, sur une VM Ubuntu ou à l'endroit nommé par `lab`. */
   practice: string
+  lab?: string
 }
 
 export const HINT_COST = [5, 10, 15] as const

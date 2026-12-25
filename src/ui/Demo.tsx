@@ -42,7 +42,7 @@ export function Demo({ demo, place, title, onEnd }: Props) {
   const plan = (
     <Scene trip={trip} guests={guestsOf(world.net)} place={place} aim={beat.spot}>
       {[...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }].map(({ id, name, ip }) => {
-        const style = spotStyle(place, id)
+        const style = spotStyle(place, id, beat.spot === id)
         return style && <div key={id} className="tag" data-hot={beat.spot === id || undefined} style={style}><span>{name}</span>{ip && <b>{beat.hidden?.includes(id) ? '?' : ip}</b>}</div>
       })}
     </Scene>

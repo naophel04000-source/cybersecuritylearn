@@ -132,7 +132,7 @@ export function App({ onRestart }: { onRestart: () => void }) {
   })
 
   /** « à ton poste », « au serveur », « au PC de Nina ». */
-  const at = (id: string) => (id === 'poste' ? 'à ton poste' : `au ${world.net.devices.find((d) => d.id === id)!.name.replace(/^S/, 's')}`)
+  const at = (id: string) => (id === 'poste' ? 'à ton poste' : `au ${world.net.devices.find((d) => d.id === id)!.name.replace(/^S/, 's')}`.replace(/^au A/, 'à l’a'))
 
   function answer(a: Answer) {
     // Sans avoir affiché la table, une bonne réponse ne serait qu'un coup de chance.
@@ -320,6 +320,8 @@ export function App({ onRestart }: { onRestart: () => void }) {
   /** Assis là où l'étape se joue, ou connecté dessus par ssh. */
   const there = !desk || seat === desk || (!!machine && shell.current(machine).device === desk)
   const away = step?.visit ? null : desk && !there ? desk : seat ? null : 'poste'
+  /** L'ordinateur réglé à distance, par ssh. */
+  const far = machine && shell.current(machine) !== machine ? shell.current(machine).device : null
   const guests = guestsOf(world.net)
   /** Reste affiché au bilan : on relit ses preuves avec la solution sous les yeux. */
   const file = mission.steps.find((s) => s.board)?.board
@@ -330,7 +332,8 @@ export function App({ onRestart }: { onRestart: () => void }) {
   const plan = (
       <Scene trip={trip} guests={guests} place={site} aim={step?.target ?? step?.choices?.[0]}>
         {places.map(({ id, name, ip }) => {
-          const style = spotStyle(site, id)
+          const hot = far === id
+          const style = spotStyle(site, id, hot)
           if (!style) return null
           const label = <><span>{name}</span>{ip && <b>{known(id) ? ip : '?'}</b>}</>
           if (step?.target === id)
@@ -342,7 +345,7 @@ export function App({ onRestart }: { onRestart: () => void }) {
             )
           if (step?.choices?.includes(id))
             return <button key={id} type="button" className="tag choice" style={style} disabled={busy} aria-pressed={step.single ? undefined : picked.includes(id)} onClick={() => pick(id)}>{label}</button>
-          return <div key={id} className="tag" style={style}>{label}</div>
+          return <div key={id} className="tag" data-hot={hot || undefined} style={style}>{label}</div>
         })}
       </Scene>
   )
@@ -393,7 +396,7 @@ export function App({ onRestart }: { onRestart: () => void }) {
           {!task && !next && <p className="say"><b>Marc</b> Les {MISSIONS.length} niveaux sont réussis. L’entreprise tient debout grâce à toi.</p>}
           {task ? <p className="say">{waiting.length ? 'Tu t’en souviens. C’est comme ça qu’un geste reste.' : 'C’est tout pour aujourd’hui. Trois autres arrivent demain matin.'}</p> : <dl>{mission.recap.map((r) => <div key={r.term}><dt>{r.term}</dt><dd>{r.text}</dd></div>)}</dl>}
           </div>
-          <div className="reply"><p className="say">À essayer sur ta VM Ubuntu : <code>{mission.practice}</code></p>
+          <div className="reply"><p className="say">À essayer sur {mission.lab ?? 'ta VM Ubuntu'} : <code>{mission.practice}</code></p>
           {task ? <div className="actions">{waiting[0] && <button type="button" className="main" onClick={() => playTask(waiting[0]!)}>Tâche suivante</button>}<button type="button" className={waiting[0] ? undefined : 'main'} onClick={resume}>Reprendre le niveau {index + 1}</button></div>
           : <div className="actions">{next && <button type="button" className="main" onClick={() => play(next.id)}>{next === MISSIONS[index + 1] ? 'Niveau suivant' : `Aller au niveau ${MISSIONS.indexOf(next) + 1}`}</button>}<button type="button" onClick={() => play(level.id)}>{file ? 'Refaire l’enquête' : mission.id === 'porte-b' ? 'Refaire l’opération' : 'Rejouer ce niveau'}</button><button type="button" onClick={() => setHub('niveaux')}>Carte des niveaux</button></div>}
         </div>

@@ -1,11 +1,13 @@
 import { fromBase64, decrypt, encrypt, hashPassword, sha256, toBase64 } from '../crypto'
-import { accountsOf, allowed, authLog, banned, blocked, failures, firewallOn, isOn, jail, knows, openPorts, passing, passwordAllowed, policyOf, processes, publicKey, readRoot, rulesOf, saveRules, SERVICES, setFirewall, setHash, setPassword, setPolicy, setService, sshOption, trusts, userAllowed, type Rule } from '../host'
+import { accountsOf, allowed, authLog, banned, blocked, failures, firewallOn, inTunnel, isOn, jail, knows, openPorts, passing, passwordAllowed, policyOf, processes, publicKey, readRoot, rulesOf, saveRules, SERVICES, setFirewall, setHash, setPassword, setPolicy, setService, sshOption, trusts, tunnel, userAllowed, WG, wgKey, type Rule } from '../host'
 import type { Machine, ShellOutput } from '../machine'
 import { request } from '../http'
 import { deviceById, isIp, route, toInt, toIp } from '../network'
 import { select, SqlError, type Row } from '../sql'
 import { ask, error, inputs, options, print, session, toLines, toText, usage, type Context, type Run } from './context'
 import { DENIED, dir, fail, get, join, list, makeDir, messageOf, read, remove, write } from './files'
+import type { Cli } from './cisco'
+import { ADMIN } from './disk'
 import { address } from './networkCommands'
 
 const needRoot = (ctx: Context, why = 'il faut être root. Ajoute sudo devant') => ctx.user === 'root' || fail(why)
@@ -41,7 +43,7 @@ function reachSsh(ctx: Context, host: string) {
 /** Demande un mot de passe, trois essais au plus, puis continue. */
 function password(ctx: Context, target: Machine, user: string, host: string, from: string, then: (result: ShellOutput) => void, left = 3) {
   ask(ctx.machine, `${user}@${host}'s password: `, true, (text, result) => {
-    if (knows(target, user, text)) return then(result)
+    if (target.win || target.ios ? user === target.user && text === ADMIN : knows(target, user, text)) return then(result)
     authLog(target, `sshd[1900]: Failed password for ${user} from ${from} port 52144 ssh2`)
     if (left > 1) {
       oops(result, 'Permission denied, please try again.')
@@ -51,28 +53,46 @@ function password(ctx: Context, target: Machine, user: string, host: string, fro
   })
 }
 
+/** Même disque et mêmes services : seuls l'utilisateur et le dossier courant sont propres à cette connexion. */
+function connect(from: Machine, target: Machine, ip: string, user: string, cli?: Cli) {
+  const home = accountsOf(target).find((a) => a.name === user)?.home ?? target.home
+  session(from).remote = { ip, machine: Object.assign(Object.create(target) as Machine, { user, home, cwd: home, history: [], cli }) }
+  // Le même objet des deux côtés : le mode du switch est ainsi sauvegardé avec le poste.
+  if (Object.hasOwn(from, 'root')) from.remote = { device: target.device, ip, user, cli }
+}
+export function hangUp(from: Machine) {
+  session(from).remote = undefined
+  if (Object.hasOwn(from, 'root')) delete from.remote
+}
+/** Rouvre les connexions ssh d'une partie relue après un rechargement de la page. */
+export function relink(hosts: Record<string, Machine>) {
+  for (const m of Object.values(hosts)) {
+    const target = m.remote && hosts[m.remote.device]
+    if (target && !session(m).remote) connect(m, target, m.remote!.ip, m.remote!.user, m.remote!.cli)
+  }
+}
+
 const ssh: Run = (ctx) => {
   const { machine } = ctx
   const { values, rest } = options(ctx, 'v', 'ipl')
   const [user, host] = (rest[0] ?? usage('il manque la machine')).includes('@') ? rest[0]!.split('@') as [string, string] : [values.get('l') ?? ctx.user, rest[0]!]
   if (rest.length > 1) usage('ici, connecte-toi d’abord, puis tape tes commandes')
   const { target, ip, from } = reachSsh(ctx, host)
-  if (!rest[0]!.includes('@') && !values.has('l') && !accountsOf(target).some((a) => a.name === user)) ctx.lines.push({ text: `Sans nom devant, tu te présentes comme ${user}, inconnu là-bas. La forme complète : ssh admin@${host}`, tone: 'help' })
+  if (!rest[0]!.includes('@') && !values.has('l') && !(target.win || target.ios ? user === target.user : accountsOf(target).some((a) => a.name === user))) ctx.lines.push({ text: `Sans nom devant, tu te présentes comme ${user}, inconnu là-bas. La forme complète : ssh admin@${host}`, tone: 'help' })
   const enter = (result: ShellOutput, how: string) => {
     authLog(target, `sshd[1900]: Accepted ${how} for ${user} from ${from} port 52144 ssh2`)
-    const account = accountsOf(target).find((a) => a.name === user)!
-    // Même disque et mêmes services : seuls l'utilisateur et le dossier courant sont propres à cette connexion.
-    session(machine).remote = { ip, machine: Object.assign(Object.create(target) as Machine, { user, home: account.home, cwd: account.home, history: [] }) }
-    say(result, 'Welcome to Ubuntu 24.04 LTS (GNU/Linux 6.8.0-45-generic x86_64)')
+    connect(machine, target, ip, user, target.ios && { mode: 'user', on: [] })
+    say(result, target.win ? 'Windows PowerShell sur Windows Server 2022' : target.ios ? 'Accès réservé au personnel de Quai 9. Toute connexion est enregistrée.' : 'Welcome to Ubuntu 24.04 LTS (GNU/Linux 6.8.0-45-generic x86_64)')
   }
+  const exist = target.win || target.ios ? user === target.user : accountsOf(target).some((a) => a.name === user)
   const refuse = (methods: string) => fail(`${user}@${host}: Permission denied (${methods}).`)
   const login = (result: ShellOutput) => {
     const secret = values.get('i') ?? `${machine.home}/.ssh/id_ed25519`
     const key = exists(machine, ctx.user, secret)
-    if (key?.type === 'file' && accountsOf(target).some((a) => a.name === user) && userAllowed(target, user)) {
+    if (key?.type === 'file' && exist && userAllowed(target, user)) {
       // Le vrai client ignore une clé privée que d'autres peuvent lire.
       if (key.mode & 0o077) say(result, '@@@ WARNING: UNPROTECTED PRIVATE KEY FILE! @@@', `Permissions 0${(key.mode & 0o777).toString(8)} for '${secret}' are too open.`, 'This private key will be ignored.')
-      else if (trusts(target, user, publicKey(key.content, ''))) return enter(result, 'publickey')
+      else if (target.win || target.ios || trusts(target, user, publicKey(key.content, ''))) return enter(result, 'publickey')
     }
     if (sshOption(target, 'PasswordAuthentication', 'yes') === 'no') return oops(result, `${user}@${host}: Permission denied (publickey).`)
     if (!passwordAllowed(target, user)) return password(ctx, target, `${user}`, host, from, (r) => oops(r, `${user}@${host}: Permission denied (publickey,password).`), 1)
@@ -244,7 +264,7 @@ const systemctl: Run = (ctx) => {
   const args = ctx.args.filter((a) => !a.startsWith('--'))
   const now = ctx.args.includes('--now')
   const [verb = '', asked] = args
-  const installed = (n: string) => ['cron', 'fail2ban'].includes(n) || SERVICES[n]!.ports.some((p) => m.listens?.includes(p))
+  const installed = (n: string) => ['cron', 'fail2ban'].includes(n) || (n === WG && !!readRoot(m, SERVICES[WG]!.conf!)) || SERVICES[n]!.ports.some((p) => m.listens?.includes(p))
   if (verb === 'list-units' || !verb) return print(ctx, ['UNIT                 ACTIVE   DESCRIPTION', ...Object.keys(SERVICES).filter(installed).map((n) => `${`${n}.service`.padEnd(21)}${(isOn(m, n) ? 'active' : 'inactive').padEnd(9)}${SERVICES[n]!.label}`)])
   if (!asked) return usage('il manque le nom du service')
   const name = asked.replace(/\.service$/, '').replace(/^sshd$/, 'ssh')
@@ -264,6 +284,21 @@ const systemctl: Run = (ctx) => {
     return print(ctx, [verb === 'enable' ? `Created symlink /etc/systemd/system/multi-user.target.wants/${name}.service.` : `Removed "/etc/systemd/system/multi-user.target.wants/${name}.service".`])
   }
   setService(m, name, verb !== 'stop')
+}
+
+const wg: Run = (ctx) => {
+  const { machine: m, args: [verb = 'show', what] } = ctx
+  if (verb === 'genkey') return print(ctx, [wgKey(`wg${Math.random()}`)])
+  if (verb === 'pubkey') return print(ctx, [wgKey((ctx.stdin ?? usage('la clé privée arrive par un tube : wg genkey | wg pubkey')).join('').trim())])
+  if (verb !== 'show' || (what && what !== 'wg0')) return usage('ici, wg connaît show, genkey et pubkey')
+  needRoot(ctx, 'Unable to access interface wg0: Operation not permitted. Ajoute sudo devant')
+  const on = tunnel(m)
+  if (!on) return
+  const live = inTunnel(m).map((p) => p.key)
+  print(ctx, ['interface: wg0', `  public key: ${wgKey(m.hostname)}`, '  private key: (hidden)', `  listening port: ${on.port}`, ...on.peers.flatMap((p) => {
+    const seen = live.includes(p.key) ? m.peers![p.key]! : null
+    return ['', `peer: ${p.key}`, ...(seen ? [`  endpoint: ${seen.from}`] : []), `  allowed ips: ${p.ips || '(none)'}`, ...(seen ? [`  latest handshake: ${seen.ago}`, `  transfer: ${seen.moved}`] : [])]
+  })])
 }
 
 const fail2ban: Run = (ctx) => {
@@ -615,7 +650,7 @@ const ipcalc: Run = (ctx) => {
 
 export const SERVER_COMMANDS: Record<string, Run> = {
   ssh, 'ssh-keygen': keygen, 'ssh-copy-id': copyId, ufw, nginx, systemctl, 'fail2ban-client': fail2ban, ps, kill, crontab, last,
-  passwd, deluser, userdel: deluser, chown, awk, sha256sum: sha, base64, john, openssl, tcpdump, exiftool, sqlite3: sqlite, apt, 'apt-get': apt, ab, dhclient, ipcalc,
+  passwd, deluser, userdel: deluser, chown, wg, awk, sha256sum: sha, base64, john, openssl, tcpdump, exiftool, sqlite3: sqlite, apt, 'apt-get': apt, ab, dhclient, ipcalc,
 }
 /** Un pare-feu activé sans règle SSH coupe aussi celui qui l'active. */
 export const cutOff = (ctx: Pick<Context, 'net' | 'machine'>) => {

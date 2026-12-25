@@ -3,13 +3,17 @@ import type { Network } from '../network'
 import { now, readRoot, tick } from '../host'
 import { deviceById } from '../network'
 import { ELSEWHERE, type Line } from '../terminal'
-import { error, options, print, session, toLines, toText, usage, UsageError, type Context, type Run } from './context'
-import { create, userOf } from './disk'
+import { cisco, iosComplete, iosPrompt } from './cisco'
+import { error, near, options, print, session, toLines, toText, usage, UsageError, type Context, type Run } from './context'
+import { annuaire } from '../domain'
+import { etage } from '../switch'
+import { create as linux, userOf } from './disk'
 import { FILE_COMMANDS } from './fileCommands'
 import { can, fail, get, isDir, join, list, locate, messageOf, MISSING, namesIn, read, write } from './files'
 import { MANUAL } from './manual'
 import { NETWORK_COMMANDS } from './networkCommands'
-import { cutOff, SERVER_COMMANDS } from './serverCommands'
+import { powershell, psComplete, psPrompt } from './powershell'
+import { cutOff, hangUp, SERVER_COMMANDS } from './serverCommands'
 import { expand, glob, parse, type Command, type Pipeline } from './parse'
 
 const HISTORY_MAX = 500
@@ -23,6 +27,7 @@ const ABSENT: Record<string, string> = {
   wget: 'Pour télécharger une page : curl -o <fichier> <adresse>', su: 'Pour passer root : sudo -i',
   killall: 'Ici, un par un : ps aux donne le PID, puis kill <PID>', pkill: 'Ici, un par un : ps aux donne le PID, puis kill <PID>', locate: 'Pour chercher un fichier : find <dossier> -name "<nom>"',
   dpkg: 'Pour voir les programmes installés : apt list --installed', service: 'Ancienne commande. Aujourd’hui : systemctl restart <service>', stat: 'Pour les droits et la taille : ls -l <fichier>',
+  show: 'Commande d’un switch. D’abord : ssh admin@switch.quai9.lan', enable: 'Commande d’un switch. D’abord : ssh admin@switch.quai9.lan', configure: 'Commande d’un switch. D’abord : ssh admin@switch.quai9.lan',
   file: 'Pour deviner un fichier, lis son début : head -n 1 <fichier>', tee: 'Pour écrire dans un fichier : <commande> > <fichier>', rmdir: 'Pour supprimer un dossier : rm -r <dossier>', usermod: 'Pour verrouiller un compte : passwd -l <compte>',
 }
 
@@ -98,14 +103,6 @@ const COMMANDS = new Map<string, Run>(Object.entries({
 
 const NAMES = [...COMMANDS.keys()].filter((n) => n !== 'aide').sort()
 
-/** Une lettre de trop, oubliée, changée ou inversée. */
-function near(a: string, b: string): boolean {
-  if (a.length > b.length) return near(b, a)
-  let i = 0
-  while (i < a.length && a[i] === b[i]) i++
-  return b.length - a.length > 1 ? false : a.length < b.length ? a.slice(i) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
-}
-
 /** Ce que le joueur voulait sans doute taper. */
 function guess(name: string, args: string[]): string | undefined {
   const rest = args.map((a) => ` ${a}`).join('')
@@ -130,7 +127,7 @@ function launch(ctx: Context): number {
       }
     }
     const lower = name.toLowerCase()
-    const hint = COMMANDS.has(lower) ? `Linux distingue les majuscules : ${lower}` : [ELSEWHERE, ABSENT].find((t) => Object.hasOwn(t, lower))?.[lower] ?? guess(lower, ctx.args)
+    const hint = /^(get|set|new|add|remove|search|start|stop|unlock|disable|enable)-/.test(lower) ? 'Commande Windows. D’abord : ssh admin@annuaire.quai9.lan' : COMMANDS.has(lower) ? `Linux distingue les majuscules : ${lower}` : [ELSEWHERE, ABSENT].find((t) => Object.hasOwn(t, lower))?.[lower] ?? guess(lower, ctx.args)
     error(ctx, `${name} : commande introuvable`)
     ctx.lines.push({ text: hint ?? 'Tape help pour voir les commandes.', tone: 'help' })
     return 127
@@ -281,16 +278,18 @@ function execute(seat: Machine, net: Network, input: string): ShellOutput {
   if (ask) {
     session(m).ask = undefined
     ask.answer(input, result)
-  } else runLine(m, net, input, result)
+  } else if (m.win) powershell(m, net, input, result)
+  else if (m.ios) cisco(m, net, input, result)
+  else runLine(m, net, input, result)
   const from = origin(seat)
   const { remote } = session(from)
   if (!remote) return result
   if (result.exit) {
-    session(from).remote = undefined
+    hangUp(from)
     result.exit = false
     result.lines.push({ text: `Connection to ${remote.ip} closed.` })
   } else if (cutOff({ net, machine: from })) {
-    session(from).remote = undefined
+    hangUp(from)
     result.lines.push({ text: 'client_loop: send disconnect: Broken pipe', tone: 'error' }, { text: 'Connexion coupée. Répare depuis le serveur lui-même.', tone: 'help' })
   }
   return result
@@ -323,6 +322,8 @@ function runLine(m: Machine, net: Network, input: string, result: ShellOutput): 
 
 function complete(seat: Machine, input: string) {
   const m = current(seat)
+  if (m.win) return psComplete(m, input)
+  if (m.ios) return iosComplete(m, input)
   const typed = input.match(/(?:\\[\s\S]|[^\s\\|;&<>])*$/)![0]
   const start = input.slice(0, input.length - typed.length)
   const before = start.split(/[|;&]/).at(-1)!.trim().split(/\s+/).filter((w) => w && w !== 'sudo')
@@ -363,6 +364,8 @@ function editor(m: Machine, path: string) {
   return session(m).asRoot !== undefined && locate(m, 'root', path).path === session(m).asRoot ? 'root' : m.user
 }
 
+const create = (net: Network, device: string) => ({ windows: annuaire, ios: etage, linux })[deviceById(net, device).os ?? 'linux'](net, device)
+
 export const shell: Shell = {
   create,
   execute,
@@ -373,6 +376,8 @@ export const shell: Shell = {
     const m = current(seat)
     const { ask } = session(m)
     if (ask) return ask.label
+    if (m.win) return psPrompt(m)
+    if (m.ios) return iosPrompt(m)
     return `${m.user}@${m.hostname}:${place(m)}${m.user === 'root' ? '#' : '$'} `
   },
   readFile: (seat, path) => {

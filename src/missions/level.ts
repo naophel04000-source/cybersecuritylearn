@@ -16,7 +16,7 @@ export const act = ({ done, ...s }: Base & { solve: (w: World) => Move[]; done: 
 /** Sans accents, majuscules, guillemets ni point final : « Léa. » et lea sont la même réponse. */
 const clean = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/’/g, "'").trim().replace(/^[«"'`<(\s]+|[»"'`>).,;!\s]+$/g, '').replace(/(?<=.)\/$/, '')
 /** Les mots qui habillent une réponse : « c'est le port 3306 », « le compte lea ». */
-const EXTRA = new Set("a au c'est compte de du dossier fichier heure il ip la le les mac nom numero n° pid port poste programme regle un une utilisateur vers y".split(' '))
+const EXTRA = new Set("a au c'est compte de du dossier fichier groupe heure il interface ip la le les mac nom numero n° partage pid port poste prise programme regle un une utilisateur vers vlan y".split(' '))
 const bare = (t: string) => t.split(/\s+/).map((word) => word.replace(/^[ld]'/, '')).filter((word) => !EXTRA.has(word) && word !== 'adresse').join(' ')
 const COUNT = ['zero', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix']
 const time = (t: string) => t.match(/^(?:a )?(\d{1,2}) ?(?:h|:|heures?) ?(\d{2})(?: ?(?:min|mn|m|:) ?(?:(\d{2}) ?s?)?)?$/)?.slice(1).map((n) => n && Number(n))
@@ -92,6 +92,8 @@ export function user(m: Machine, name: string, uid: number, hash = '!') {
 }
 /** Une fois la leçon SSH passée, la clé du poste ouvre déjà le serveur. */
 export function withKey(m: Machine, w: World) {
+  // Le switch et l'annuaire reconnaissent déjà la clé du poste.
+  if (m.win || m.ios) return
   const secret = '-----BEGIN OPENSSH PRIVATE KEY-----\nclé du poste\n-----END OPENSSH PRIVATE KEY-----\n'
   const key = `${publicKey(secret, 'tech@quai9')}\n`
   if (m.device === 'poste') {
