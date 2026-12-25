@@ -148,6 +148,8 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
   const top = front(wins)?.id
   /** Sur un téléphone, une seule fenêtre se voit à la fois. */
   const shown = (id: string) => (single ? top === id : wins.some((w) => w.id === id && !w.min))
+  /** Tous les terminaux se ressemblent : le titre dit sur quel ordinateur on tape, ssh compris. */
+  const title = (id: string) => (id === 'terminal' ? `Terminal : ${net.devices.find((d) => d.id === shell.current(machine).device)!.name}` : nameOf(id))
   const content = (id: string) => {
     if (id === 'terminal') return <TerminalWindow {...{ machine, shell, entries, mark, busy, pinned, onRun, onPin, demo }} />
     if (id === 'browser') return <Browser net={net} device={machine.device} onVisit={onVisit} onFocus={() => raise(id)} pinned={pinned} onPin={onPin} demo={demo} />
@@ -164,7 +166,7 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
       <div className="d-stage" ref={stage}>
         {wins.map((w) => (
           <Window
-            key={w.id} id={w.id} title={nameOf(w.id)} icon={[...APPS, BOARD].find(([app]) => app === w.id)?.[1] ?? 'edit'}
+            key={w.id} id={w.id} title={title(w.id)} icon={[...APPS, BOARD].find(([app]) => app === w.id)?.[1] ?? 'edit'}
             rect={fit(w.rect, screen)} screen={screen} z={w.z} top={top === w.id} single={single} full={single || !!w.max} hidden={!!w.min || (single && top !== w.id)}
             onRect={(rect) => patch(w.id, { rect, moved: true })} onRaise={() => raise(w.id)} onMin={() => minimise(w.id)} onMax={() => patch(w.id, { max: !w.max })} onClose={() => close(w.id)}
           >

@@ -31,6 +31,9 @@ function big(m: Machine, path: string, giga: number) {
   put(m, path, '(contenu non lisible)\n', m.user)
   Object.assign(get(m, 'root', path), { size: Math.round(giga * GIGA) })
 }
+/** Supprimé pour de bon : on cherche par contenu, car renommé ou mal rangé, il peut encore se retrouver. */
+const lost = (node: FileNode, text: string): boolean => (node.type === 'dir' ? Object.values(node.entries).every((n) => lost(n, text)) : !node.content.includes(text))
+const gone = (name: string) => `${name} a été supprimé par erreur. Recommence le niveau pour le retrouver.`
 const percent = (m: Machine) => `${diskUse(m).percent}%`
 
 const INBOX = '/home/tech/Documents/nouveaux'
@@ -198,7 +201,7 @@ export const disparu: Mission = {
       solve: () => [`mv Images/bateaux/${PLANNING} Documents`],
       done: (_, w) => {
         const m = pc(w, 'timo')
-        if (!has(m, `/home/timo/Documents/${PLANNING}`)) return ''
+        if (!has(m, `/home/timo/Documents/${PLANNING}`)) return lost(m.root, 'jour;conduite') ? gone(PLANNING) : ''
         return has(m, `/home/timo/Images/bateaux/${PLANNING}`) ? 'Il y en a deux maintenant. Supprime celui de bateaux, sinon Timo se trompera.' : null
       },
     }),
@@ -528,8 +531,10 @@ export const matinee: Mission = {
       ],
       solve: (w) => ['cat tickets.txt', 'du -sh *', `rm ${VIDEO}`, 'find ~ -name "commande*"', `mv Téléchargements/divers/${ORDER} Documents`, 'ps aux', `kill ${stuck(desk(w))!.pid}`, 'df -h'],
       done: (a, w) => {
-        if (!/^\s*df\b/.test(a.cmd)) return ''
         const m = desk(w)
+        // Dit tout de suite : sinon le joueur chercherait un fichier qui n'existe plus.
+        if (lost(m.root, 'article;nombre')) return gone(ORDER)
+        if (!/^\s*df\b/.test(a.cmd)) return ''
         if (diskUse(m).percent > 80) return 'Le disque est encore presque plein.'
         if (!has(m, `/home/accueil/Documents/${ORDER}`)) return `Le disque va mieux. Mais ${ORDER} n’est toujours pas dans Documents.`
         return stuck(m) ? 'Un programme prend encore tout le processeur.' : null

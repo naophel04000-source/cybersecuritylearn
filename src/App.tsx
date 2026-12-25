@@ -10,7 +10,7 @@ import { EXTRAS } from './missions/company'
 import { boot } from './missions/demo'
 import { draw, finish, TASKS, today, type Task } from './missions/quotidien'
 import { noise } from './sites/amarre'
-import { load, loadMachines, onOther, store, storeMachines } from './save'
+import { load, loadMachines, onNewer, onOther, store, storeMachines } from './save'
 import { Defenses } from './ui/Defenses'
 import { Demo } from './ui/Demo'
 import { Hub, type Tab } from './ui/Hub'
@@ -65,6 +65,8 @@ export function App({ onRestart }: { onRestart: () => void }) {
   machines.current ??= loadMachines(progress.seed)
   /** L'ordinateur où l'on est assis, et l'appareil qu'on regarde de près. */
   const [seat, setSeat] = useState<string | null>(null)
+  /** Une version corrigée du jeu est en ligne ; cet onglet montre encore l'ancienne. */
+  const [newer, setNewer] = useState(false)
   const [looking, setLooking] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [pins, setPins] = useState<Pins>(saved.pins ?? NO_PINS)
@@ -107,6 +109,7 @@ export function App({ onRestart }: { onRestart: () => void }) {
   useEffect(() => store({ mission: level.id, progress: task?.back.progress ?? progress, best, zoom, mute: !noisy, pins: task?.back.pins ?? pins, demos: watched, daily: kept }), [level, task, progress, best, zoom, noisy, pins, watched, kept])
   useEffect(() => mute(!noisy), [noisy])
   useEffect(() => onOther((other) => setBest((mine) => merge(mine, other.best))), [])
+  useEffect(() => onNewer(() => setNewer(true)), [])
   useEffect(() => { document.title = `${mission.title} · Quai Neuf` }, [mission])
   useEffect(() => {
     const root = document.documentElement
@@ -220,7 +223,11 @@ export function App({ onRestart }: { onRestart: () => void }) {
       const shown = out.lines.map((l) => l.text)
       if (shown.some((l) => l.includes('"GET /')) && machine.device === step?.seat) answer({ kind: 'output', lines: shown })
       if (step?.expects === 'run' && submit(mission, progress, world, run).progress.step > progress.step) return answer(run)
-      if (astray) return setError(astray)
+      if (astray) {
+        // Aussi dans le terminal : c'est là qu'on regarde quand une commande ne donne rien.
+        add({ text: astray, tone: 'help' })
+        return setError(astray)
+      }
       if (step?.expects === 'run') answer(run)
       return
     }
@@ -356,6 +363,7 @@ export function App({ onRestart }: { onRestart: () => void }) {
       <p className="sr" role="status">{!done && !arriving && !showing && `Étape ${progress.step + 1} sur ${mission.steps.length}. ${step!.goal.replace(/[`[\]]/g, '')}`}</p>
       <header>
         <strong>Quai Neuf</strong>
+        {newer && <button type="button" className="newer" title="Une nouvelle version du jeu est en ligne. Ta partie est gardée." onClick={() => location.reload()}>Mettre à jour</button>}
         <button type="button" className="here" aria-haspopup="dialog" onClick={() => setHub(task ? 'jour' : 'niveaux')}><span>{task ? 'Tâche du jour' : `Niveau ${index + 1}`}</span> {mission.title}</button>
         <button type="button" className="xp" aria-haspopup="dialog" title="Tâches du jour" onClick={() => setHub('jour')}>{total} XP{waiting.length > 0 && <><span className="sr">. Tâches du jour : </span><b>{waiting.length}</b></>}</button>
         <button type="button" className="gear" aria-haspopup="dialog" aria-label="Réglages" title="Réglages" onClick={() => setHub('reglages')}><Icon name="settings" /></button>

@@ -103,3 +103,16 @@ export function replace(packed?: Packed) {
     // Stockage bloqué ou plein : la partie en cours reste celle qui s'affiche.
   }
 }
+
+/** Prévient quand le site propose une version du jeu plus récente que celle de cet onglet : resté ouvert, il garderait des erreurs déjà corrigées. */
+export function onNewer(then: () => void) {
+  // Ouvert depuis un fichier, le jeu n'a pas de site à interroger.
+  if (!location.protocol.startsWith('http')) return
+  const look = async () => {
+    const sent = await fetch(location.href, { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok && r.headers.get('last-modified')).catch(() => null)
+    if (sent && Date.parse(sent) > Date.parse(document.lastModified) + 1000) then()
+  }
+  look()
+  addEventListener('focus', look)
+  return () => removeEventListener('focus', look)
+}

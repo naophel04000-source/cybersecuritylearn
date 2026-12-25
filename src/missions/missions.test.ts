@@ -272,3 +272,18 @@ it('chaque barrière du tableau de bord mène à un niveau qui existe', () => {
   for (const id of walls) expect(MISSIONS.some((m) => m.id === id), id).toBe(true)
   expect(new Set(walls).size).toBe(walls.length)
 })
+
+it('dit qu’un fichier à retrouver a été supprimé, au lieu de laisser chercher en vain', () => {
+  const after = (id: string, who: string, step: number, ...cmds: string[]) => {
+    const m = MISSIONS.find((x) => x.id === id)!
+    const w = m.build(7, step)
+    const machine = boot(m, w)[`pc-${who}`]!
+    let error: string | null = null
+    for (const cmd of cmds) error = submit(m, { ...start(7), step }, w, { kind: 'run', cmd, lines: shell.execute(machine, w.net, cmd).lines.map((l) => l.text), machine }).error ?? null
+    return error
+  }
+  expect(after('matinee', 'accueil', 0, 'rm -r Téléchargements')).toMatch(/Recommence le niveau/)
+  expect(after('matinee', 'accueil', 0, 'mv Téléchargements/divers/commande-mardi.csv Images/mardi.csv', 'ls')).toBeNull()
+  const step = MISSIONS.find((m) => m.id === 'fichier-disparu')!.steps.findIndex((s) => s.goal.includes('`mv`'))
+  expect(after('fichier-disparu', 'timo', step, 'rm -r Images/bateaux')).toMatch(/Recommence le niveau/)
+})

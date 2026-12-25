@@ -35,9 +35,9 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, on
     return () => removeEventListener('keydown', type)
   }, [])
 
-  /** Un téléphone remplace les guillemets droits et les tirets doubles par de plus jolis, que bash ne connaît pas. */
+  /** Un téléphone, ou un Mac réglé en français, remplace les guillemets droits et les tirets doubles par de plus jolis, que bash ne connaît pas. */
   const edit = (text: string, depth = 0) => {
-    setValue(text.replace(/“([^”]*)”/g, '"$1"').replace(/‘([^’]*)’/g, "'$1'").replace(/—/g, '--').replace(/\u00a0/g, ' '))
+    setValue(text.replace(/“([^”]*)”/g, '"$1"').replace(/«\s*([^»]*?)\s*»/g, '"$1"').replace(/‘([^’]*)’/g, "'$1'").replace(/—/g, '--').replace(/\u00a0/g, ' '))
     setBack(depth)
     setOptions([])
   }
