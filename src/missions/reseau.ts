@@ -358,10 +358,10 @@ export const codesWeb: Mission = {
 
 const TICKETS = `${DOCS}/tickets`
 const SUBJECTS = ['écran noir', 'souris en panne', 'mot de passe oublié', 'imprimante bloquée', 'réseau lent', 'badge refusé']
-/** Trente tickets : assez pour qu'on ne les lise pas un par un. */
+/** Trente tickets : assez pour qu'on ne les lise pas un par un. Le mot de passe oublié revient 8 fois, les autres sujets 5 fois au plus. */
 function tickets(m: Parameters<NonNullable<Mission['setup']>>[0]) {
   if (m.device !== 'poste') return
-  for (let i = 1; i <= 30; i++) put(m, `${TICKETS}/ticket-${String(i).padStart(2, '0')}.txt`, `Service : ${['quai', 'accueil', 'compta'][i % 3]}\nSujet : ${i === 17 ? 'grue 2, clé USB trouvée au sol' : SUBJECTS[(i * 5) % 6 === 4 ? 2 : (i * 7) % 6]}\nÉtat : ${i % 4 ? 'fermé' : 'ouvert'}\n`, 'tech')
+  for (let i = 1; i <= 30; i++) put(m, `${TICKETS}/ticket-${String(i).padStart(2, '0')}.txt`, `Service : ${['quai', 'accueil', 'compta'][i % 3]}\nSujet : ${i === 17 ? 'grue 2, clé USB trouvée au sol' : SUBJECTS[i % 7 ? i % 6 : 2]}\nÉtat : ${i % 4 ? 'fermé' : 'ouvert'}\n`, 'tech')
   put(m, `${TICKETS}/2025/mars/export.old`, 'ancien export\n', 'tech')
 }
 export const fouille: Mission = {

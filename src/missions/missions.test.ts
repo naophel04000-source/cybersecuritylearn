@@ -57,6 +57,13 @@ function play(m: Mission, seed: number, look?: (step: Step, w: World, trials: Tr
       // La réponse à taper doit être visible à l'écran.
       // Sauf un petit nombre : le joueur compte des lignes.
       if (answer?.kind === 'text' && !/^\d$/.test(answer.value)) expect(seen.join('\n').toLowerCase(), step.goal).toContain(answer.value.toLowerCase())
+      // « Lequel revient le plus ? » : un seul premier, jamais d'égalité.
+      if (answer?.kind === 'text' && /\b(le|la) plus\b/.test(step.goal)) {
+        const ranks = seen.flatMap((l) => { const [, n, what] = /^\s*(\d[\d,]*[KMG]?)\s+(\S.*)$/.exec(l) ?? []; return n ? [{ n: parseFloat(n.replace(',', '.')) * ({ K: 1, M: 1e3, G: 1e6 }[n.at(-1)!] ?? 1), what: what! }] : [] })
+        const first = ranks.filter((r) => r.n === Math.max(...ranks.map((x) => x.n)))
+        expect(ranks.length, step.goal).toBeGreaterThan(1)
+        if (!/^\d+$/.test(answer.value)) expect(first.map((r) => r.what.toLowerCase()), step.goal).toEqual([expect.stringContaining(answer.value.toLowerCase())])
+      }
       look?.(step, w, [...trials, { hosts: copy(hosts), device: shell.current(machine).device }], failed)
     } else look?.(step, w, [{ hosts: copy(hosts), device: shell.current(machine).device }], false)
     if (step.expects === 'run') continue
