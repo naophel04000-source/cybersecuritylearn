@@ -191,6 +191,18 @@ describe('terminal', () => {
     expect(sh('vim a')).toContain('nano')
     expect(sh('LS')).toContain('majuscules : ls')
   })
+  it.each([['ls-la', 'ls -la'], ['cd..', 'cd ..'], ['cd.. Documents', 'cd .. Documents'], ['sl', 'ls'], ['gerp', 'grep'], ['mkdri a', 'mkdir'], ['ipa', 'ip']])('devine la faute de frappe : %s', (typed, meant) => {
+    expect(sh(typed)).toContain(` : ${meant}`)
+  })
+  it('ne devine rien au hasard', () => expect(sh('cowsay salut')).toContain('Tape help'))
+  it('Ctrl+C abandonne une question ou une ligne', () => {
+    sh('passwd')
+    expect(shell.secret(m)).toBe(true)
+    expect(shell.execute(m, net, '^C')).toEqual({ lines: [] })
+    expect(shell.prompt(m)).toBe('tech@quai9:~$ ')
+    sh('touch jamais^C')
+    expect(sh('ls')).not.toContain('jamais')
+  })
   it('efface et garde l’historique', () => {
     expect(shell.execute(m, net, 'ls; clear')).toEqual({ lines: [], clear: true })
     expect(sh('history')).toBe('    1  ls; clear\n    2  history')

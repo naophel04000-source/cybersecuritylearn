@@ -26,6 +26,8 @@ type Props = {
   board?: ReactNode
   /** Ouvre le navigateur et le terminal côte à côte. */
   beside?: boolean
+  /** Fenêtre où l'étape se termine : une flèche la montre tant qu'elle est cachée. */
+  need?: string
   pinned?: string[]
   onPin?: (key: string, title: string) => void
   editing: string | null
@@ -80,7 +82,7 @@ function Clock() {
   return <time>{now}</time>
 }
 
-export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan, board, beside, pinned = [], onPin, editing, onEditClose, onSave, onVisit, onLeave, demo }: Props) {
+export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan, board, beside, need, pinned = [], onPin, editing, onEditClose, onSave, onVisit, onLeave, demo }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const [screen, setScreen] = useState<Size>({ w: 0, h: 0 })
   const [wins, setWins] = useState<Win[]>([])
@@ -144,6 +146,8 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
   const apps = board ? [...APPS, BOARD] : APPS
   const single = screen.w < 860
   const top = front(wins)?.id
+  /** Sur un téléphone, une seule fenêtre se voit à la fois. */
+  const shown = (id: string) => (single ? top === id : wins.some((w) => w.id === id && !w.min))
   const content = (id: string) => {
     if (id === 'terminal') return <TerminalWindow {...{ machine, shell, entries, mark, busy, pinned, onRun, onPin, demo }} />
     if (id === 'browser') return <Browser net={net} device={machine.device} onVisit={onVisit} onFocus={() => raise(id)} pinned={pinned} onPin={onPin} demo={demo} />
@@ -170,7 +174,7 @@ export function Desktop({ machine, shell, net, entries, mark, busy, onRun, plan,
       </div>
       <div className="d-dock" role="toolbar" aria-label="Barre des tâches">
         {[...apps, ...editors].map(([id, icon, name]) => (
-          <button key={id} type="button" className="d-launch" data-app={id.split(':')[0]} data-open={wins.some((w) => w.id === id) || undefined} aria-pressed={top === id} aria-label={name} title={name} onClick={() => (top === id ? minimise(id) : open(id))}>
+          <button key={id} type="button" className="d-launch" data-app={id.split(':')[0]} data-open={wins.some((w) => w.id === id) || undefined} data-need={(need === id && !shown(id)) || undefined} aria-pressed={top === id} aria-label={name} title={name} onClick={() => (top === id ? minimise(id) : open(id))}>
             <Icon name={icon} /><span>{name}</span>
           </button>
         ))}

@@ -17,6 +17,8 @@ const HISTORY_MAX = 500
 const ABSENT: Record<string, string> = {
   vi: 'Ici, l’éditeur est nano.', vim: 'Ici, l’éditeur est nano.', emacs: 'Ici, l’éditeur est nano.',
   less: 'Pour lire un fichier : cat, head ou tail', more: 'Pour lire un fichier : cat, head ou tail',
+  top: 'Pour voir les programmes : ps aux', htop: 'Pour voir les programmes : ps aux', tree: 'Pour voir les sous-dossiers : ls -R', reboot: 'Ici, les machines restent allumées.', shutdown: 'Ici, les machines restent allumées.',
+  cls: 'Commande Windows. Sous Linux : clear', dir: 'Commande Windows. Sous Linux : ls', tracert: 'Commande Windows. Sous Linux : traceroute',
   wget: 'Pour télécharger une page : curl -o <fichier> <adresse>', su: 'Pour passer root : sudo -i',
 }
 
@@ -92,6 +94,23 @@ const COMMANDS = new Map<string, Run>(Object.entries({
 
 const NAMES = [...COMMANDS.keys()].filter((n) => n !== 'aide').sort()
 
+/** Une lettre de trop, oubliée, changée ou inversée. */
+function near(a: string, b: string): boolean {
+  if (a.length > b.length) return near(b, a)
+  let i = 0
+  while (i < a.length && a[i] === b[i]) i++
+  return b.length - a.length > 1 ? false : a.length < b.length ? a.slice(i) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+}
+
+/** Ce que le joueur voulait sans doute taper. */
+function guess(name: string, args: string[]): string | undefined {
+  const rest = args.map((a) => ` ${a}`).join('')
+  const [, glued = '', tail] = name.match(/^([a-z]+)(-.+|\.\.|\/.*|~)$/) ?? []
+  if (COMMANDS.has(glued)) return `Il manque une espace : ${glued} ${tail}${rest}`
+  const found = NAMES.filter((n) => near(name, n))
+  return found.length && found.length < 4 ? `Tu voulais dire : ${found.join(' ou ')} ?` : undefined
+}
+
 function launch(ctx: Context): number {
   const { name, machine, user } = ctx
   const command = COMMANDS.get(name)
@@ -107,7 +126,7 @@ function launch(ctx: Context): number {
       }
     }
     const lower = name.toLowerCase()
-    const hint = COMMANDS.has(lower) ? `Linux distingue les majuscules : ${lower}` : [ELSEWHERE, ABSENT].find((t) => Object.hasOwn(t, lower))?.[lower]
+    const hint = COMMANDS.has(lower) ? `Linux distingue les majuscules : ${lower}` : [ELSEWHERE, ABSENT].find((t) => Object.hasOwn(t, lower))?.[lower] ?? guess(lower, ctx.args)
     error(ctx, `${name} : commande introuvable`)
     ctx.lines.push({ text: hint ?? 'Tape help pour voir les commandes.', tone: 'help' })
     return 127
@@ -208,6 +227,11 @@ function execute(seat: Machine, net: Network, input: string): ShellOutput {
   const m = current(seat)
   tick(m)
   const { ask } = session(m)
+  if (input.endsWith('^C')) {
+    // Ctrl+C : ni la ligne ni la question en attente n'iront plus loin.
+    session(m).ask = undefined
+    return result
+  }
   if (ask) {
     session(m).ask = undefined
     ask.answer(input, result)

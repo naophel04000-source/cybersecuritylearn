@@ -264,13 +264,22 @@ export const Network = ({ site, guests }: { site: Site; guests: string[] }) => {
   )
 }
 
-export function Scene({ trip, guests, place, children }: { trip: Trip | null; guests: string[]; place: SiteId; children: ReactNode }) {
+export function Scene({ trip, guests, place, aim, children }: { trip: Trip | null; guests: string[]; place: SiteId; /** L'appareil dont on parle : sur un téléphone, le plan défile jusqu'à lui. */ aim?: string; children: ReactNode }) {
   const site = SITES[place]
   const [, , w, h] = site.box
   const me = site.places.poste!
+  const stage = useRef<HTMLDivElement>(null)
+  const middle = ((aim && site.places[slot(aim)] ? site.places[slot(aim)]!.spot[0] : site.box[0] + w / 2) - site.box[0]) / w
+  useEffect(() => {
+    const el = stage.current!
+    // Aussi à l'ouverture de la fenêtre : cachée, elle ne mesurait rien.
+    const watch = new ResizeObserver(() => { el.scrollLeft = middle * el.scrollWidth - el.clientWidth / 2 })
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [middle])
   return (
-    <div className="stage" data-place={place}>
-      <div className="map" style={{ width: `min(100cqw, ${(100 * w) / h}cqh)`, aspectRatio: `${w} / ${h}` }}>
+    <div ref={stage} className="stage" data-place={place}>
+      <div className="map" style={{ '--fit': `${(100 * w) / h}cqh`, aspectRatio: `${w} / ${h}` } as CSSProperties}>
         <svg viewBox={site.box.join(' ')} aria-hidden="true" style={{ '--k': zoomOf(site) } as CSSProperties}>
           {backdrop}
           <Place id={place} />

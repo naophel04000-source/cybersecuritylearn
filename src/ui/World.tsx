@@ -97,8 +97,10 @@ export function World({ place, devices, guests, paused, goto, onUse }: Props) {
   const ring = useRef<SVGEllipseElement>(null)
   const cabin = useRef<SVGGElement>(null)
   const [near, setNear] = useState<string>()
-  const live = useRef({ devices, paused, onUse })
-  useEffect(() => { live.current = { devices, paused, onUse } })
+  /** De quel côté, hors de l'écran, se trouve l'appareil à rejoindre. */
+  const [off, setOff] = useState<'left' | 'right'>()
+  const live = useRef({ devices, paused, goto, onUse })
+  useEffect(() => { live.current = { devices, paused, goto, onUse } })
   const engine = useRef<{ go: (to: Point, device?: string) => void; play: () => void; pause: () => void }>(null)
 
   useEffect(() => {
@@ -128,6 +130,7 @@ export function World({ place, devices, guests, paused, goto, onUse }: Props) {
     let before = 0
     let held = ''
     let close: string | undefined
+    let hiding: 'left' | 'right' | undefined
 
     const [left, , right] = site.view
     const span = right - left
@@ -202,6 +205,10 @@ export function World({ place, devices, guests, paused, goto, onUse }: Props) {
       const best = nearest()
       const id = best && best.far < 45 ? best.id : undefined
       if (id !== close) setNear((close = id))
+      const spot = live.current.goto && site.places[slot(live.current.goto)]?.box
+      const middle = spot ? spot[0] + spot[2] / 2 : camera
+      const side = middle < camera ? 'left' : middle > camera + el.clientWidth / scale ? 'right' : undefined
+      if (side !== hiding) setOff((hiding = side))
     }
     const nearest = () => live.current.devices.filter((d) => site.places[slot(d.id)]).map(({ id }) => ({ id, far: distance(at, site.places[slot(id)]!.stand) })).sort((a, b) => a.far - b.far)[0]
 
@@ -297,6 +304,7 @@ export function World({ place, devices, guests, paused, goto, onUse }: Props) {
           )
         })}
       </div>
+      {off && goto && <button type="button" className="edge" data-side={off} onClick={() => engine.current!.go(site.places[slot(goto)]!.stand, goto)}>{devices.find((d) => d.id === goto)?.name}</button>}
     </div>
   )
 }

@@ -40,7 +40,7 @@ export function Demo({ demo, place, title, onEnd }: Props) {
 
   const trip = useMemo(() => (f.trip && !typing ? { id: Date.now(), path: f.trip.path, ok: f.trip.ok } : null), [f, typing])
   const plan = (
-    <Scene trip={trip} guests={guestsOf(world.net)} place={place}>
+    <Scene trip={trip} guests={guestsOf(world.net)} place={place} aim={beat.spot}>
       {[...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }].map(({ id, name, ip }) => {
         const style = spotStyle(place, id)
         return style && <div key={id} className="tag" data-hot={beat.spot === id || undefined} style={style}><span>{name}</span>{ip && <b>{beat.hidden?.includes(id) ? '?' : ip}</b>}</div>
@@ -49,9 +49,9 @@ export function Demo({ demo, place, title, onEnd }: Props) {
   )
 
   return (
-    <section className="demo" data-seat={machine.device} data-typing={typing || undefined} aria-label={`Démonstration : ${title}`}>
+    <main className="demo" data-seat={machine.device} data-typing={typing || undefined} aria-label={`Démonstration : ${title}`}>
       <header>
-        <strong>Démonstration : {title}</strong>
+        <h1>Démonstration : {title}</h1>
         <button type="button" onClick={onEnd}>Passer</button>
       </header>
       <div className="ticket">
@@ -76,6 +76,6 @@ export function Demo({ demo, place, title, onEnd }: Props) {
           demo={{ typing: typing && !f.secret ? cmd.slice(0, typed) : '', prompt: typing ? f.prompt : undefined, mark: typing ? undefined : beat.mark, fill: beat.fill, page: f.page, front: beat.edit && typing ? 'terminal' : frontOf(beat) }}
         />
       </div>
-    </section>
+    </main>
   )
 }

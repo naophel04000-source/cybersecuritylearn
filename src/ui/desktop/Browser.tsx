@@ -124,7 +124,7 @@ export function Browser({ net, device, onVisit, onFocus, pinned, onPin, demo }: 
         <button type="button" aria-label="Page suivante" title="Page suivante" disabled={nav.at === nav.urls.length - 1} onClick={() => show(nav.urls, nav.at + 1)}><Icon name="forward" /></button>
         <button type="button" aria-label="Recharger" title="Recharger" disabled={url === HOME} onClick={() => show(nav.urls, nav.at)}><Icon name="reload" /></button>
         <button type="button" aria-label="Accueil" title="Accueil" onClick={() => visit(HOME)}><Icon name="home" /></button>
-        <input data-focus aria-label="Adresse" placeholder="Adresse ou recherche" value={text} autoComplete="off" autoCapitalize="off" spellCheck={false} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} />
+        <input data-focus aria-label="Adresse" placeholder="Adresse ou recherche" value={text} autoComplete="off" autoCapitalize="off" autoCorrect="off" enterKeyHint="go" spellCheck={false} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} />
         {onPin && nav.res?.status === 200 && (
           <button type="button" className="d-pin" aria-label={pinned.includes(page) ? 'Épinglée' : 'Épingler'} disabled={pinned.includes(page)} onClick={() => onPin(page, nav.res!.html.match(/<h1>(.*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, '') ?? page)}><Icon name="pin" /><span>{pinned.includes(page) ? 'Épinglée' : 'Épingler'}</span></button>
         )}

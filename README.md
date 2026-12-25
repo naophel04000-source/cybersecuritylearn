@@ -6,7 +6,7 @@ Jeu pour apprendre le réseau et la cybersécurité en agissant : un personnage 
 
 https://naophel04000-source.github.io/cybersecuritylearn/
 
-La partie est gardée dans le navigateur. Aucun compte, aucune donnée envoyée.
+La partie est gardée dans le navigateur. Aucun compte, aucune donnée envoyée. Dans Réglages, elle se télécharge en fichier et se reprend sur un autre appareil.
 
 ## Lancer
 
@@ -26,7 +26,9 @@ npm run e2e      # joue tous les niveaux dans un navigateur (Playwright requis)
 - `src/missions` : une mission = un fichier de données
 - `src/ui` : les lieux où l'on marche, le plan, le ticket
 - `src/ui/desktop` : le bureau d'un ordinateur et ses fenêtres
-- `src/ui/Hub.tsx` : le tableau de l'entreprise, en trois vues (niveaux, tâches du jour, défenses)
+- `src/ui/Hub.tsx` : le tableau de l'entreprise, en cinq vues (niveaux, tâches du jour, défenses, carnet, réglages)
+- `src/ui/sound.ts` : les sons, fabriqués par le navigateur, sans fichier audio
+- `src/save.ts` : la sauvegarde. Tout ce qui en est relu passe par `clean`, qui jette ce qui n'a pas la bonne forme
 
 ## Campagne
 
@@ -56,6 +58,12 @@ L'ordre est dans `src/missions/index.ts`. Un niveau s'écrit avec trois sortes d
 3. Une erreur dit quoi regarder ensuite. Les indices coûtent des XP ; dans une enquête, une conclusion fausse aussi.
 4. Le dernier indice donne toujours la solution.
 5. Avant chaque mission, une démonstration : Inès fait le geste sur un autre exemple, à l'écran, puis le joueur le refait seul. Elle se passe, se revoit gratuitement et ne montre jamais la réponse (`src/missions/demos.ts`).
+
+## Petits écrans
+
+- En dessous de 30 lignes de texte de haut (téléphone couché, clavier ouvert, page très agrandie), `App.tsx` pose `data-short` sur la page. Couché, le ticket passe à gauche de l'ordinateur ; clavier ouvert, il ne reste que la consigne et le terminal.
+- Au doigt, le terminal ajoute les touches qui manquent au clavier : Tab, flèches, `-`, `/`, `|`, `~` et Ctrl+C.
+- Un appareil à rejoindre hors de l'écran est annoncé au bord, une fenêtre à ouvrir par une flèche dans la barre des tâches.
 
 ## Un format par type de mission
 

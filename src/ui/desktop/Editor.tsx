@@ -39,7 +39,7 @@ export function Editor({ machine, shell, path, asking, onSave, onDirty, onClose,
         else save()
       }}
     >
-      <textarea data-focus aria-label={path} value={text} spellCheck={false} wrap="off" onChange={(e) => { setText(e.target.value); setStatus({ text: '' }); onDirty(e.target.value !== (saved ?? '')) }} />
+      <textarea data-focus aria-label={path} value={text} autoCapitalize="off" autoCorrect="off" spellCheck={false} wrap="off" onChange={(e) => { setText(e.target.value); setStatus({ text: '' }); onDirty(e.target.value !== (saved ?? '')) }} />
       <div className="d-foot">
         <p role="status" data-error={status.error}>{status.text || (asking ? 'Enregistrer avant de fermer ?' : path)}</p>
         {asking && <button type="button" onClick={onClose}>Ne pas enregistrer</button>}

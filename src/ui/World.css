@@ -9,6 +9,11 @@
 .spot:is(:hover, :focus-visible, [data-near]) span { opacity: 1; z-index: 1; }
 .spot[data-goto] span { background: #f4bf45; color: #1d2342; }
 .spot[data-goto]:not(:hover, :focus-visible, [data-near])::after { content: ''; position: absolute; bottom: calc(100% + 6px); left: 50%; width: 20px; height: 13px; margin-left: -10px; background: #f4bf45; clip-path: polygon(0 0, 100% 0, 50% 100%); animation: bob 1.1s ease-in-out infinite alternate; }
+/* Sur un écran étroit, l'appareil à rejoindre peut être hors champ : son nom attend au bord, du bon côté. */
+.edge { position: absolute; top: 34%; min-height: 44px; padding: 0 .9rem; border: 0; background: #f4bf45; color: #1d2342; font-weight: 700; }
+.edge[data-side='left'] { left: 0; padding-left: 1.7rem; border-radius: 0 6px 6px 0; clip-path: polygon(0 50%, 14px 0, 100% 0, 100% 100%, 14px 100%); }
+.edge[data-side='right'] { right: 0; padding-right: 1.7rem; border-radius: 6px 0 0 6px; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%); }
+.edge:focus-visible { text-decoration: underline; }
 
 .world .led { animation: led 1.7s steps(1) infinite; }
 .world g:nth-child(even) > .led { animation-duration: 2.3s; animation-delay: -.8s; }

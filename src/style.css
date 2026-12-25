@@ -10,6 +10,8 @@
   --mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
   font-family: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
   line-height: 1.4;
+  /* Un grand écran se regarde de plus loin : le texte y grandit un peu. `--zoom` : le réglage du joueur. */
+  font-size: calc(clamp(100%, .9vw, 130%) * var(--zoom, 1));
 }
 * { box-sizing: border-box; min-width: 0; margin: 0; }
 button, input { font: inherit; color: inherit; }
@@ -17,13 +19,13 @@ button { cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 body { background: #2a2547; }
-main, .demo { height: 100dvh; position: relative; overflow: hidden; --head: 3.2rem; }
+main { height: var(--h, 100dvh); position: relative; overflow: hidden; --head: 3.2rem; }
 .view { position: absolute; inset: 0; }
 .view > .desktop { position: absolute; inset: var(--head) 0 0; height: auto; z-index: 1; }
 
 .stage { height: 100%; container-type: size; overflow: hidden; display: grid; justify-items: center; align-items: center; background: linear-gradient(#22305e, #6b5a8e 45%, #f2a97a 82%); }
 .stage[data-place='siege'] { background: linear-gradient(#10142e, #2c2f63 50%, #7a4f7e 88%); }
-.map { position: relative; container-type: inline-size; }
+.map { position: relative; container-type: inline-size; width: min(100cqw, var(--fit)); }
 .map svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .cables path { fill: none; stroke: #1d2342; stroke-width: calc(3.5px * var(--k, 1)); stroke-linejoin: round; }
 [data-place='siege'] .cables path { stroke: #12162e; }
@@ -42,28 +44,31 @@ main, .demo { height: 100dvh; position: relative; overflow: hidden; --head: 3.2r
 .choice[aria-pressed='true'] { background: var(--yellow); box-shadow: 0 0 0 3px var(--ink); }
 .ask { background: var(--yellow); color: var(--ink); padding: .4rem .5rem; gap: .2rem; z-index: 2; }
 .ask span { display: flex; gap: .3rem; }
-.ask input { width: 16ch; padding: .35rem .5rem; border: 0; border-radius: 4px; background: #fff; color: var(--ink); font: 1.1em var(--mono); }
+/* Sous 16 px, un iPhone zoome sur le champ. */
+.ask input { width: 16ch; padding: .35rem .5rem; border: 0; border-radius: 4px; background: #fff; color: var(--ink); font: max(16px, 1.1em) var(--mono); }
 .ask input::placeholder { color: #5d6284; }
 .ask button { border: 0; border-radius: 4px; padding: .35rem .7rem; background: var(--ink); color: #fff; }
 
 
 header { position: absolute; z-index: 2; inset: 0 0 auto; height: var(--head); display: flex; align-items: center; gap: 1rem; padding: 0 1rem; color: #fff; pointer-events: none; }
 [data-seat] header { background: var(--night); }
-header strong, header span { white-space: nowrap; }
-header strong { margin-right: auto; font-size: 1.15rem; }
+header :is(strong, h1, span) { white-space: nowrap; }
+header :is(strong, h1) { margin-right: auto; font-size: 1.15rem; }
 header button { pointer-events: auto; min-width: 44px; min-height: 36px; border: 0; border-radius: 6px; background: var(--ink); color: #fff; }
 header .here { overflow: hidden; padding: 0 .9rem; white-space: nowrap; text-overflow: ellipsis; }
 header .here span { color: var(--yellow); font-weight: 700; }
 header .xp { flex-shrink: 0; padding: 0 .8rem; white-space: nowrap; }
 header .xp b { margin-left: .5rem; padding: 0 .45rem; border-radius: 4px; background: var(--yellow); color: var(--ink); }
 
-.ticket { position: absolute; z-index: 3; right: 12px; bottom: 12px; width: 400px; max-height: calc(100% - var(--head) - 24px); display: flex; flex-direction: column; gap: .5rem; overflow-y: auto; padding: 1rem 1.1rem; border-radius: 8px; background: var(--yellow); color: var(--ink); }
+header .gear { display: grid; place-items: center; flex-shrink: 0; }
+
+.ticket { position: absolute; z-index: 3; right: 12px; bottom: 12px; width: 25rem; max-height: calc(100% - var(--head) - 24px); display: flex; flex-direction: column; gap: .5rem; overflow-y: auto; padding: 1rem 1.1rem; border-radius: 8px; background: var(--yellow); color: var(--ink); }
 /* Assis, le ticket devient un bandeau au-dessus de l'ordinateur : il ne cache jamais une fenêtre. */
-:is(main, .demo)[data-seat] { display: grid; grid-template-rows: var(--head) auto minmax(0, 1fr); }
+main[data-seat] { display: grid; grid-template-rows: var(--head) auto minmax(0, 1fr); }
 [data-seat] :is(.view, .ticket) { position: relative; inset: auto; }
 [data-seat] .view { grid-row: 3; }
 [data-seat] .view > .desktop { inset: 0; }
-[data-seat] .ticket { grid-row: 2; width: auto; max-height: 42dvh; border-radius: 0; flex-direction: row; gap: 1.6rem; padding: .7rem 1.2rem .8rem; }
+[data-seat] .ticket { grid-row: 2; width: auto; max-height: calc(var(--h, 100dvh) * .46); border-radius: 0; flex-direction: row; gap: 1.6rem; padding: .7rem 1.2rem .8rem; }
 [data-seat] .ticket:not([data-folded]) { min-height: 9.6rem; }
 [data-seat] .ticket > table { width: auto; align-self: center; }
 [data-seat] .ticket > .reply { padding-right: 5rem; }
@@ -83,13 +88,18 @@ header .xp b { margin-left: .5rem; padding: 0 .45rem; border-radius: 4px; backgr
 .steps li { flex: 1; height: 6px; border-radius: 3px; background: #1d234233; }
 .steps [data-state='done'] { background: var(--ink); }
 .steps [data-state='now'] { background: #fff; }
+/* L'étape qui vient d'être réussie se remplit. */
+.ticket .steps [data-state='done']:has(+ [data-state='now']) { background: linear-gradient(var(--ink) 0 0) no-repeat left / 100% #1d234233; animation: fill .5s ease-out; }
+@keyframes fill { from { background-size: 0; } }
+@media (prefers-reduced-motion: reduce) { .ticket .steps li { animation: none !important; } }
+.medal { align-self: start; padding: .3rem .8rem; border-radius: 4px; background: var(--ink); color: var(--yellow); font-size: 1.1rem; font-weight: 700; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ticket h1 { font-size: 1.3rem; line-height: 1.3; font-weight: 700; text-wrap: balance; }
 /* Une commande courte ne se coupe pas ; une longue revient à la ligne dans son propre cadre. */
 .glue { white-space: nowrap; }
 .glue code { white-space: normal; }
-.ticket code { display: inline-block; max-width: calc(100% - .6em); padding: .05em .35em; border-radius: 4px; background: var(--ink); color: #fff; font: .9em/1.35 var(--mono); }
-.ticket code span { white-space: nowrap; }
-.ticket code wbr { white-space: normal; }
+.ticket code { display: inline-block; max-width: calc(100% - 1.1em); padding: .05em .35em; border-radius: 4px; background: var(--ink); color: #fff; font: .9em/1.35 var(--mono); }
+.ticket code span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .term { padding: 0; border: 0; background: none; font-weight: inherit; text-decoration: underline dotted 2px; text-underline-offset: 3px; }
 .ticket :focus-visible { outline-color: var(--ink); }
 .ticket table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 5px; font-size: .82rem; line-height: 1.3; }
@@ -118,12 +128,16 @@ header .xp b { margin-left: .5rem; padding: 0 .45rem; border-radius: 4px; backgr
 
 @media (max-width: 860px) {
   header { gap: .5rem; padding: 0 .6rem; }
-  header strong { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
   header .xp { padding: 0 .6rem; }
   header .here { flex: 1; }
   /* La place manque : le nom du niveau compte plus que celui du jeu. */
-  main > header strong { display: none; }
+  header strong { display: none; }
   .ticket { left: 12px; width: auto; max-height: 45%; }
+  .ticket :is(h1, .say, dt, th, td) { overflow-wrap: anywhere; }
+  .ticket :is(th, td) { padding: .3rem; white-space: normal; }
+  /* Le plan ne rapetisse pas jusqu'à mélanger ses étiquettes : il défile. */
+  .stage { overflow: auto hidden; justify-items: start; }
+  .map { width: min(var(--fit), max(100cqw, 640px)); overflow-x: clip; }
   [data-seat] .ticket { flex-direction: column; gap: .5rem; }
   [data-seat] .ticket > .reply { padding-right: 0; }
 }
@@ -143,9 +157,38 @@ main[data-behind] { position: fixed; inset: 0; visibility: hidden; }
 .demo .steps { margin-right: 0; }
 .demo .notes p { background: #fff; }
 .demo .actions { flex-shrink: 0; align-self: end; margin: 0; }
-.demo header strong { overflow: hidden; text-overflow: ellipsis; }
+.demo header h1 { overflow: hidden; text-overflow: ellipsis; }
 .demo header button { flex-shrink: 0; padding: 0 .9rem; }
 .tag[data-hot] { background: var(--yellow); color: var(--ink); z-index: 1; }
 .tag[data-hot] b { color: var(--ink); }
 .d-body mark { padding: .1em 0; background: var(--yellow); color: var(--ink); }
 .typed::after { content: ''; display: inline-block; width: 1ch; height: 1.1em; vertical-align: text-bottom; background: var(--yellow); }
+
+/* Écran bas : téléphone couché, clavier ouvert, ou page très agrandie. Le terminal garde la hauteur. */
+[data-short] main { --head: 2.7rem; }
+[data-short] .ticket { gap: .35rem; max-height: calc(var(--h, 100dvh) * .66); padding: .6rem .9rem .7rem; }
+[data-short] .ticket h1 { font-size: 1.15rem; }
+[data-short] .demo .say { font-size: 1.1rem; }
+[data-short] .ask input { width: 12ch; }
+[data-short] .d-dock { height: 50px; }
+[data-short] .d-dock button { height: 40px; }
+@media (min-width: 560px) {
+  /* En largeur, le ticket passe à gauche de l'ordinateur. */
+  [data-short] main[data-seat] { grid-template: var(--head) minmax(0, 1fr) / minmax(15rem, 34%) minmax(0, 1fr); }
+  [data-short] [data-seat] header { grid-column: 1 / -1; }
+  [data-short] [data-seat] .ticket { grid-area: 2 / 1; min-height: 0 !important; max-height: none; flex-direction: column; gap: .5rem; }
+  [data-short] [data-seat] .ticket > .reply { padding-right: 0; }
+  [data-short] [data-seat] :is(.brief, .reply) { flex: none; }
+  [data-short] [data-seat] .view { grid-area: 2 / 2; }
+  [data-short] [data-seat] .fold { display: none; }
+  [data-short] [data-seat] .steps { margin-right: 0; }
+}
+@media (max-width: 559px) {
+  /* En hauteur, clavier ouvert : il ne reste que la consigne et ce qu'on tape. */
+  [data-short] main[data-seat]:not(.demo) { --head: 0rem; }
+  [data-short] [data-seat]:not(.demo) header, [data-short] [data-seat]:not(.demo) .d-dock, [data-short] [data-seat]:not(.demo) .ticket :is(.steps, .say, .fold, .actions) { display: none; }
+  [data-short] [data-seat] .ticket { min-height: 0 !important; max-height: calc(var(--h, 100dvh) * .4); }
+}
+
+.broken { display: grid; align-content: center; justify-items: center; gap: 1rem; padding: 2rem; background: var(--yellow); color: var(--ink); text-align: center; }
+.broken .actions { margin: 0; justify-content: center; }

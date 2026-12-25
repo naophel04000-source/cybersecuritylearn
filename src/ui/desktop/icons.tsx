@@ -16,6 +16,7 @@ const PATHS = {
   max: 'M5 5h14v14H5Z',
   restore: 'M8 8V4h12v12h-4M4 8h12v12H4Z',
   close: 'M5 5l14 14M19 5L5 19',
+  settings: 'M4 7h9M19 7h1M16 4v6M4 17h1M11 17h9M8 14v6',
   leave: 'M13 4H5v16h8M10 12h11M17 8l4 4-4 4',
 }
 export type IconName = keyof typeof PATHS

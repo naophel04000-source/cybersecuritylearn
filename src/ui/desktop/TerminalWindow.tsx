@@ -35,28 +35,56 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, on
     return () => removeEventListener('keydown', type)
   }, [])
 
+  /** Un téléphone remplace les guillemets droits et les tirets doubles par de plus jolis, que bash ne connaît pas. */
   const edit = (text: string, depth = 0) => {
-    setValue(text)
+    setValue(text.replace(/“([^”]*)”/g, '"$1"').replace(/‘([^’]*)’/g, "'$1'").replace(/—/g, '--').replace(/\u00a0/g, ' '))
     setBack(depth)
     setOptions([])
   }
 
+  function recall(step: 1 | -1) {
+    const depth = Math.max(0, Math.min(machine.history.length, back + step))
+    edit(machine.history.at(-depth || machine.history.length) ?? '', depth)
+  }
+  function complete() {
+    if (!value || shell.secret(machine)) return
+    const found = shell.complete(machine, value)
+    edit(found.value)
+    setOptions(found.options.length > 1 ? found.options : [])
+  }
+  /** Abandonne la ligne, ou la question en cours (mot de passe, oui ou non). */
+  function interrupt() {
+    if (busy) return
+    onRun(`${shell.secret(machine) ? '' : value}^C`)
+    edit('')
+  }
+  function insert(text: string) {
+    const { selectionStart: from, selectionEnd: to } = input.current!
+    edit(value.slice(0, from ?? value.length) + text + value.slice(to ?? value.length))
+    requestAnimationFrame(() => input.current?.setSelectionRange((from ?? value.length) + text.length, (from ?? value.length) + text.length))
+  }
+  /** Les touches qui manquent au clavier d'un téléphone. */
+  const keys: [string, string, () => void][] = [
+    ['Tab', 'compléter', complete],
+    ['↑', 'commande précédente', () => recall(1)],
+    ['↓', 'commande suivante', () => recall(-1)],
+    ...['-', '/', '|', '~'].map((k): [string, string, () => void] => [k, 'taper ce signe', () => insert(k)]),
+    ['^C', 'abandonner la ligne', interrupt],
+  ]
+
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault()
-      const depth = Math.max(0, Math.min(machine.history.length, back + (e.key === 'ArrowUp' ? 1 : -1)))
-      edit(machine.history.at(-depth || machine.history.length) ?? '', depth)
+      recall(e.key === 'ArrowUp' ? 1 : -1)
     } else if (e.key === 'Tab' && !e.shiftKey && value && !shell.secret(machine)) {
       e.preventDefault()
-      const found = shell.complete(machine, value)
-      edit(found.value)
-      setOptions(found.options.length > 1 ? found.options : [])
+      complete()
     } else if (e.ctrlKey && e.key.toLowerCase() === 'l') {
       e.preventDefault()
       if (!busy) onRun('clear')
     } else if (e.ctrlKey && e.key.toLowerCase() === 'c' && e.currentTarget.selectionStart === e.currentTarget.selectionEnd && !getSelection()?.toString()) {
       e.preventDefault()
-      edit('')
+      interrupt()
     }
   }
 
@@ -81,10 +109,16 @@ export function TerminalWindow({ machine, shell, entries, mark, busy, pinned, on
         }}
       >
         <label htmlFor="cmd">{demo?.prompt ?? shell.prompt(machine)}</label>
-        {demo ? <span className="typed">{demo.typing}</span> : <input id="cmd" ref={input} type={shell.secret(machine) ? 'password' : 'text'} data-secret={shell.secret(machine) || undefined} data-focus value={value} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => edit(e.target.value)} onKeyDown={onKeyDown} />}
+        {demo ? <span className="typed">{demo.typing}</span> : <input id="cmd" ref={input} type={shell.secret(machine) ? 'password' : 'text'} data-secret={shell.secret(machine) || undefined} data-focus value={value} autoComplete="off" autoCapitalize="off" autoCorrect="off" enterKeyHint="send" spellCheck={false} onChange={(e) => edit(e.target.value)} onKeyDown={onKeyDown} />}
       </form>
       {options.length > 0 && <pre className="d-options">{options.join('   ')}</pre>}
     </div>
+    {!demo && (
+      <div className="d-keys" role="toolbar" aria-label="Touches du terminal">
+        {/* Sans cela, toucher un bouton refermerait le clavier. */}
+        {keys.map(([key, name, press]) => <button key={key} type="button" aria-label={`${key} : ${name}`} onPointerDown={(e) => e.preventDefault()} onClick={() => { input.current!.focus({ preventScroll: true }); press() }}>{key}</button>)}
+      </div>
+    )}
     {onPin && last && <button type="button" className="d-pin" disabled={pinned.includes(key)} onClick={() => { onPin(key, last); input.current?.focus({ preventScroll: true }) }}><Icon name="pin" />{pinned.includes(key) ? 'Commande épinglée' : 'Épingler la dernière commande'}</button>}
     </div>
   )

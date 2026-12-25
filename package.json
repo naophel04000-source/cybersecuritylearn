@@ -8,7 +8,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "e2e": "node e2e/premier-jour.mjs && node e2e/missions.mjs && node e2e/enquete.mjs && node e2e/porte-b.mjs && node e2e/niveaux.mjs && node e2e/demos.mjs && node e2e/jour.mjs"
+    "e2e": "node e2e/premier-jour.mjs && node e2e/missions.mjs && node e2e/enquete.mjs && node e2e/porte-b.mjs && node e2e/niveaux.mjs && node e2e/demos.mjs && node e2e/jour.mjs && node e2e/reglages.mjs"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.1",

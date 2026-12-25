@@ -10,22 +10,23 @@ import { EXTRAS } from './missions/company'
 import { boot } from './missions/demo'
 import { draw, finish, TASKS, today, type Task } from './missions/quotidien'
 import { noise } from './sites/amarre'
-import { load, loadMachines, store, storeMachines } from './save'
+import { load, loadMachines, onOther, store, storeMachines } from './save'
 import { Defenses } from './ui/Defenses'
 import { Demo } from './ui/Demo'
 import { Hub, type Tab } from './ui/Hub'
 import { guestsOf, Scene, spotStyle, TRIP_MS, type Trip } from './ui/Scene'
 import { Board, type Pins } from './ui/desktop/Board'
 import { Desktop, type Entry } from './ui/desktop/Desktop'
-import { Levels } from './ui/Levels'
+import { Icon } from './ui/desktop/icons'
+import { grade, Levels } from './ui/Levels'
+import { Notebook } from './ui/Notebook'
+import { Settings, ZOOMS } from './ui/Settings'
+import { mute, play as sound } from './ui/sound'
 import { Today } from './ui/Today'
 import { Ticket } from './ui/Ticket'
 import { World } from './ui/World'
 
-const ZOOMS = [1, 1.15, 1.3]
 const newSeed = () => Math.floor(Math.random() * 1e9)
-const saved = load()
-const valid = (p: Progress | undefined) => !!p && [p.seed, p.step, p.hints, p.spent].every(Number.isFinite)
 
 /** Ce qu'on lit en s'approchant d'un appareil qui n'est pas un ordinateur. */
 const ABOUT: Record<string, string> = {
@@ -40,14 +41,20 @@ const NO_PINS: Pins = { cards: [], links: {} }
 /** Le niveau en cours, mis de côté le temps d'une tâche du jour. */
 type Parked = { progress: Progress; machines: Record<string, Machine>; pins: Pins; logs: Record<string, Entry[]> }
 
-export function App() {
+/** Réunit les scores de deux onglets. Rien de neuf : le même objet, pour ne rien réenregistrer. */
+const merge = (mine: Record<string, number>, other: Record<string, number> = {}) =>
+  Object.entries(other).some(([id, xp]) => xp > (mine[id] ?? 0)) ? Object.fromEntries([...new Set([...Object.keys(mine), ...Object.keys(other)])].map((id) => [id, Math.max(mine[id] ?? 0, other[id] ?? 0)])) : mine
+
+/** `onRestart` : la partie gardée a été remplacée, tout se relit. */
+export function App({ onRestart }: { onRestart: () => void }) {
+  const [saved] = useState(load)
   const [index, setIndex] = useState(() => Math.max(0, MISSIONS.findIndex((m) => m.id === saved.mission)))
   const level = MISSIONS[index]!
   const [task, setTask] = useState<{ mission: Task; back: Parked } | null>(null)
   const mission = task?.mission ?? level
   const chapter = chapterOf(task?.mission.from ?? level.id)
   const { site } = chapter
-  const [progress, setProgress] = useState<Progress>(() => (valid(saved.progress) ? { ...saved.progress!, step: Math.min(saved.progress!.step, level.steps.length) } : start(newSeed())))
+  const [progress, setProgress] = useState<Progress>(() => (saved.progress ? { ...saved.progress, step: Math.min(saved.progress.step, level.steps.length) } : start(newSeed())))
   const [best, setBest] = useState<Record<string, number>>(saved.best ?? {})
   const machines = useRef<Record<string, Machine>>(null)
   machines.current ??= loadMachines(progress.seed)
@@ -63,6 +70,9 @@ export function App() {
   const daily = draw(kept, best, today())
   useEffect(() => { if (kept?.day !== daily.day) setDaily(daily) })
   const [zoom, setZoom] = useState(ZOOMS.includes(saved.zoom ?? 1) ? saved.zoom ?? 1 : 1)
+  const [noisy, setNoisy] = useState(!saved.mute)
+  /** Le grade gagné avec ce niveau. */
+  const [promoted, setPromoted] = useState<string | null>(null)
   const [logs, setLogs] = useState<Record<string, Entry[]>>({})
   const [picked, setPicked] = useState<string[]>([])
   const [typed, setTyped] = useState('')
@@ -89,9 +99,25 @@ export function App() {
   const showing = !!demo && !arriving && (watching || (!task && progress.step === 0 && !watched.includes(demoKey)))
 
   // Une tâche du jour est courte : si la page se ferme, on retrouve le niveau mis de côté.
-  useEffect(() => store({ mission: level.id, progress: task?.back.progress ?? progress, best, zoom, pins: task?.back.pins ?? pins, demos: watched, daily: kept }), [level, task, progress, best, zoom, pins, watched, kept])
+  useEffect(() => store({ mission: level.id, progress: task?.back.progress ?? progress, best, zoom, mute: !noisy, pins: task?.back.pins ?? pins, demos: watched, daily: kept }), [level, task, progress, best, zoom, noisy, pins, watched, kept])
+  useEffect(() => mute(!noisy), [noisy])
+  useEffect(() => onOther((other) => setBest((mine) => merge(mine, other.best))), [])
+  useEffect(() => { document.title = `${mission.title} · Quai Neuf` }, [mission])
   useEffect(() => {
-    document.documentElement.style.fontSize = `${zoom * 100}%`
+    const root = document.documentElement
+    root.style.setProperty('--zoom', `${zoom}`)
+    /** Téléphone couché, ou clavier ouvert : `short` passe à la mise en page des écrans bas. */
+    const fit = () => {
+      const height = visualViewport ? visualViewport.height * visualViewport.scale : innerHeight
+      root.style.setProperty('--h', `${height}px`)
+      root.toggleAttribute('data-short', height < 30 * parseFloat(getComputedStyle(root).fontSize))
+      // Le navigateur d'un iPhone fait glisser la page pour montrer le champ : elle est déjà à la bonne taille.
+      if (scrollY) scrollTo(0, 0)
+    }
+    fit()
+    const view = visualViewport ?? window
+    view.addEventListener('resize', fit)
+    return () => view.removeEventListener('resize', fit)
   }, [zoom])
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   const keep = () => { if (!task) storeMachines(progress.seed, machines.current!) }
@@ -103,16 +129,28 @@ export function App() {
   function answer(a: Answer) {
     // Sans avoir affiché la table, une bonne réponse ne serait qu'un coup de chance.
     if (step?.mark === 'neighbours' && (a.kind === 'choice' || a.kind === 'select') && a.kind === step.expects && !logs.poste?.some((l) => l.mark === 'neighbours'))
-      return setError('Affiche d’abord ta table ARP dans le terminal.')
+      return refuse('Affiche d’abord ta table ARP dans le terminal.')
     const result = submit(mission, progress, world, a)
     keep()
-    setError(result.error)
+    result.error ? refuse(result.error) : setError(null)
     setProgress(result.progress)
     if (result.progress.step === progress.step) return
+    sound(isDone(mission, result.progress) ? 'win' : 'step')
     setPicked([])
     setTyped('')
-    if (isDone(mission, result.progress)) task ? setDaily(finish(daily, task.mission.id, reward(mission, result.progress))) : setBest({ ...best, [mission.id]: Math.max(best[mission.id] ?? 0, reward(mission, result.progress)) })
-    else document.getElementById('cmd')?.focus({ preventScroll: true })
+    if (!isDone(mission, result.progress)) return document.getElementById('cmd')?.focus({ preventScroll: true })
+    const won = reward(mission, result.progress)
+    const then = { best: task ? best : merge(best, { [mission.id]: won }), daily: task ? finish(daily, task.mission.id, won) : daily }
+    setBest(then.best)
+    if (task) setDaily(then.daily)
+    const rank = grade(MISSIONS, then.best, then.daily.xp).name
+    if (rank === grade(MISSIONS, best, daily.xp).name) return
+    setPromoted(rank)
+    sound('horn')
+  }
+  function refuse(why: string) {
+    setError(why)
+    sound('wrong')
   }
 
   // Un ping dure trois secondes : sa réponse doit lire la partie du moment, pas celle du départ.
@@ -129,6 +167,7 @@ export function App() {
     setError(off ?? null)
     if (off) return
     setSeat(id)
+    sound('sit')
   }
 
   /** Raccourci du ticket : se lever s'il le faut, puis marcher jusqu'au bon ordinateur, comme si on avait cliqué dessus. */
@@ -148,8 +187,10 @@ export function App() {
     const add = (...lines: Entry[]) => setLogs((all) => ({ ...all, [machine.device]: [...(all[machine.device] ?? []), ...lines] }))
     // Un mot de passe tapé reste invisible, comme dans un vrai terminal.
     const secret = shell.secret(machine)
-    const prompt: Entry = { text: shell.prompt(machine) + (secret ? '' : cmd), prompt: true }
+    const stopped = cmd.endsWith('^C')
+    const prompt: Entry = { text: shell.prompt(machine) + (secret && !stopped ? '' : cmd), prompt: true }
     const out = shell.execute(machine, world.net, cmd)
+    if (stopped) return add(prompt)
     keep()
     if (out.exit) return leave()
     if (out.edit) setEditing(out.edit)
@@ -172,6 +213,7 @@ export function App() {
     add(prompt, ...(first ? [first] : []))
     const end = () => {
       setBusy(false)
+      sound(ping.ok ? 'ping' : 'lost')
       latest.current(step?.expects === 'run' ? run : { kind: 'ping', to: ping.to, ok: ping.ok })
     }
     // Sortie filtrée (« ping … | grep ») : rien à égrener, mais le paquet voyage quand même.
@@ -217,6 +259,7 @@ export function App() {
     setBusy(false)
     setTrip(null)
     setError(null)
+    setPromoted(null)
   }
 
   function play(id: string) {
@@ -248,6 +291,9 @@ export function App() {
   const known = (id: string) => !!world.plan?.[id] || mission.steps.every((s, i) => s.target !== id || i < progress.step)
   const places = [...world.net.devices.map((d) => ({ id: d.id, name: d.name, ip: world.plan?.[d.id] ?? d.nics[0]!.ip })), { id: 'switch', name: 'Switch', ip: '' }, ...EXTRAS[site].filter((e) => !e.host).map(({ id, name }) => ({ id, name, ip: '' }))]
 
+  /** Le premier niveau pas encore réussi après celui-ci, sinon le premier de tous. */
+  const next = [...MISSIONS.slice(index + 1), ...MISSIONS.slice(0, index)].find((m) => !best[m.id])
+
   const machine = seat && (machines.current[seat] ??= boot(mission, world, machines.current, [seat])[seat]!)
   /** Assis là où l'étape se joue, ou connecté dessus par ssh. */
   const there = !step?.seat || seat === step.seat || (!!machine && shell.current(machine).device === step.seat)
@@ -260,7 +306,7 @@ export function App() {
   const sticker = world.net.devices.find((d) => d.id === looking)?.nics[0]?.mac
 
   const plan = (
-      <Scene trip={trip} guests={guests} place={site}>
+      <Scene trip={trip} guests={guests} place={site} aim={step?.target ?? step?.choices?.[0]}>
         {places.map(({ id, name, ip }) => {
           const style = spotStyle(site, id)
           if (!style) return null
@@ -282,20 +328,21 @@ export function App() {
   return (
     <>
     <main data-seat={seat || undefined} inert={showing || !!hub} data-behind={showing || undefined}>
+      <p className="sr" role="status">{!done && !arriving && !showing && `Étape ${progress.step + 1} sur ${mission.steps.length}. ${step!.goal.replace(/[`[\]]/g, '')}`}</p>
       <header>
         <strong>Quai Neuf</strong>
         <button type="button" className="here" aria-haspopup="dialog" onClick={() => setHub(task ? 'jour' : 'niveaux')}><span>{task ? 'Tâche du jour' : `Niveau ${index + 1}`}</span> {mission.title}</button>
-        <button type="button" className="xp" aria-haspopup="dialog" aria-label={`${total} XP. Tâches du jour : ${waiting.length}`} onClick={() => setHub('jour')}>{total} XP{waiting.length > 0 && <b>{waiting.length}</b>}</button>
-        <button type="button" aria-label="Changer la taille du texte" onClick={() => setZoom(ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length]!)}>Aa</button>
+        <button type="button" className="xp" aria-haspopup="dialog" title="Tâches du jour" onClick={() => setHub('jour')}>{total} XP{waiting.length > 0 && <><span className="sr">. Tâches du jour : </span><b>{waiting.length}</b></>}</button>
+        <button type="button" className="gear" aria-haspopup="dialog" aria-label="Réglages" title="Réglages" onClick={() => setHub('reglages')}><Icon name="settings" /></button>
       </header>
 
       <div className="view">
-        <World key={site} place={site} devices={places} guests={guests} paused={!!seat} goto={done ? undefined : step?.visit ?? step?.seat ?? 'poste'} onUse={use} />
+        <World key={site} place={site} devices={places} guests={guests} paused={!!seat || showing || !!hub} goto={done ? undefined : step?.visit ?? step?.seat ?? 'poste'} onUse={use} />
         {machine && (
           <Desktop
             key={`${progress.seed}${machine.device}`} machine={machine} shell={shell} net={world.net} plan={plan} busy={busy}
             entries={logs[machine.device] ?? []} mark={progress.hints >= 2 ? step?.mark : undefined}
-            beside={step?.expects === 'web'} board={file && <Board file={file} pins={pins} locked={done} onChange={(next) => { setPins(next); setError(null) }} />} pinned={pins.cards.map((c) => c.key)}
+            beside={step?.expects === 'web'} need={done ? undefined : step?.target || step?.choices ? 'plan' : step?.board ? 'board' : step?.expects === 'web' ? 'browser' : undefined} board={file && <Board file={file} pins={pins} locked={done} onChange={(next) => { setPins(next); setError(null) }} />} pinned={pins.cards.map((c) => c.key)}
             onPin={file && !done ? (key, title) => setPins((p) => (p.cards.some((c) => c.key === key) ? p : { ...p, cards: [...p.cards, { key, title }] })) : undefined}
             editing={editing} onSave={onSave} onEditClose={() => { setEditing(null); keep() }} onRun={onRun} onVisit={onVisit} onLeave={leave}
           />
@@ -315,16 +362,18 @@ export function App() {
       {arriving ? (
         <section className="ticket" aria-label="Nouveau chapitre">
           <div className="brief"><p className="say">Chapitre {CHAPTERS.indexOf(chapter) + 1}</p><h1>{chapter.title}</h1><p className="say">{chapter.intro}</p></div>
-          <div className="reply"><div className="actions"><button type="button" className="main" onClick={() => setWatched([...watched, introKey])}>Commencer</button></div></div>
+          <div className="reply"><div className="actions"><button type="button" className="main" autoFocus onClick={() => { sound('horn'); setWatched([...watched, introKey]) }}>Commencer</button></div></div>
         </section>
       ) : done ? (
         <section className="ticket" aria-label="Bilan">
           <div className="brief"><h1>{task ? 'Tâche réussie' : mission.boss ? 'Défi réussi' : 'Mission réussie'} : +{reward(mission, progress)} XP</h1>
+          {promoted && <p className="medal">Nouveau grade : {promoted}</p>}
+          {!task && !next && <p className="say"><b>Marc</b> Les {MISSIONS.length} niveaux sont réussis. L’entreprise tient debout grâce à toi.</p>}
           {task ? <p className="say">{waiting.length ? 'Tu t’en souviens. C’est comme ça qu’un geste reste.' : 'C’est tout pour aujourd’hui. Trois autres arrivent demain matin.'}</p> : <dl>{mission.recap.map((r) => <div key={r.term}><dt>{r.term}</dt><dd>{r.text}</dd></div>)}</dl>}
           </div>
           <div className="reply"><p className="say">À essayer sur ta VM Ubuntu : <code>{mission.practice}</code></p>
           {task ? <div className="actions">{waiting[0] && <button type="button" className="main" onClick={() => playTask(waiting[0]!)}>Tâche suivante</button>}<button type="button" className={waiting[0] ? undefined : 'main'} onClick={resume}>Reprendre le niveau {index + 1}</button></div>
-          : <div className="actions">{MISSIONS[index + 1] && <button type="button" className="main" onClick={() => play(MISSIONS[index + 1]!.id)}>Niveau suivant</button>}<button type="button" onClick={() => play(level.id)}>{file ? 'Refaire l’enquête' : mission.id === 'porte-b' ? 'Refaire l’opération' : 'Rejouer ce niveau'}</button><button type="button" onClick={() => setHub('niveaux')}>Carte des niveaux</button></div>}
+          : <div className="actions">{next && <button type="button" className="main" onClick={() => play(next.id)}>{next === MISSIONS[index + 1] ? 'Niveau suivant' : `Aller au niveau ${MISSIONS.indexOf(next) + 1}`}</button>}<button type="button" onClick={() => play(level.id)}>{file ? 'Refaire l’enquête' : mission.id === 'porte-b' ? 'Refaire l’opération' : 'Rejouer ce niveau'}</button><button type="button" onClick={() => setHub('niveaux')}>Carte des niveaux</button></div>}
         </div>
         </section>
       ) : (
@@ -335,10 +384,12 @@ export function App() {
       <Hub tab={hub} onTab={setHub} all={MISSIONS} best={best} extra={daily.xp} onClose={() => setHub(null)}>
         {hub === 'niveaux' ? <Levels chapters={CHAPTERS} best={best} current={level.id} onPlay={open} />
           : hub === 'jour' ? <Today daily={daily} current={task?.mission.id} level={level.title} onPlay={playTask} onResume={resume} />
-          : <Defenses all={MISSIONS} best={best} onPlay={open} />}
+          : hub === 'defenses' ? <Defenses all={MISSIONS} best={best} onPlay={open} />
+          : hub === 'carnet' ? <Notebook chapters={CHAPTERS} best={best} />
+          : <Settings zoom={zoom} onZoom={setZoom} sound={noisy} onSound={(on) => { mute(!on); setNoisy(on); sound('step') }} best={best} onKeep={keep} onRestart={onRestart} />}
       </Hub>
     )}
-    {showing && <Demo key={demoKey} demo={demo} place={site} title={mission.title} onEnd={() => { setWatching(false); if (!task && !watched.includes(demoKey)) setWatched([...watched, demoKey]) }} />}
+    {showing && <Demo key={demoKey} demo={demo} place={site} title={mission.title} onEnd={() => { flushSync(() => { setWatching(false); if (!task && !watched.includes(demoKey)) setWatched([...watched, demoKey]) }); document.querySelector<HTMLElement>('#cmd, .ticket .main')?.focus({ preventScroll: true }) }} />}
     </>
   )
 }

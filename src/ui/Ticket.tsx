@@ -56,7 +56,7 @@ export function Ticket({ mission, progress, away, onGo, noise, table, error, can
       {step.expects === 'text' && (
         <form className="found" onSubmit={(e) => { e.preventDefault(); if (value.trim()) onAnswer(value) }}>
           <label htmlFor="found">Ta réponse</label>
-          <span><input id="found" value={value} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => setValue(e.target.value)} /><button type="submit">Valider</button></span>
+          <span><input id="found" value={value} autoComplete="off" autoCapitalize="off" autoCorrect="off" enterKeyHint="send" spellCheck={false} onChange={(e) => setValue(e.target.value)} /><button type="submit">Valider</button></span>
         </form>
       )}
       <div className="actions">

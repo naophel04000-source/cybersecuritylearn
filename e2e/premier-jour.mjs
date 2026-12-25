@@ -104,8 +104,9 @@ for (const [name, width, height] of [['petit-ecran', 1024, 600], ['grand-ecran',
   await shot(`6-${name}`)
 }
 await page.setViewportSize({ width: 1024, height: 600 })
-await page.getByRole('button', { name: 'Changer la taille' }).click()
-await page.getByRole('button', { name: 'Changer la taille' }).click()
+await page.getByRole('button', { name: 'Réglages' }).click()
+await page.getByRole('button', { name: 'Très grand' }).click()
+await page.keyboard.press('Escape')
 await shot('7-grand-texte')
 await page.setViewportSize({ width: 1280, height: 720 })
 await page.getByRole('button', { name: 'Se lever' }).click()
