@@ -5,7 +5,7 @@ import { ELSEWHERE, type Line } from '../terminal'
 import { error, options, print, session, toLines, toText, usage, UsageError, type Context, type Run } from './context'
 import { create, userOf } from './disk'
 import { FILE_COMMANDS } from './fileCommands'
-import { can, fail, get, isDir, join, list, locate, messageOf, namesIn, read, write } from './files'
+import { can, fail, get, isDir, join, list, locate, messageOf, MISSING, namesIn, read, write } from './files'
 import { MANUAL } from './manual'
 import { NETWORK_COMMANDS } from './networkCommands'
 import { cutOff, SERVER_COMMANDS } from './serverCommands'
@@ -143,6 +143,23 @@ function launch(ctx: Context): number {
   }
 }
 
+/** Le dossier courant, comme l'invite l'écrit. */
+const place = (m: Machine) => (m.cwd === m.home || m.cwd.startsWith(`${m.home}/`) ? `~${m.cwd.slice(m.home.length)}` : m.cwd)
+
+/** Un chemin introuvable ici existe peut-être ailleurs : on a changé de dossier, ou d'ordinateur, sans y penser. */
+function astray(m: Machine, net: Network, paths: string[]): string | undefined {
+  const home = (on: Machine, name: string) => matches({ ...on, cwd: on.home }, name).length > 0
+  for (const path of paths) {
+    const name = path.split('/')[0]!
+    if (!name || name.startsWith('-') || matches(m, name).length) continue
+    if (m.cwd !== m.home && home(m, name)) return `Ce chemin part de ton dossier, mais tu es dans ${place(m)}. Reviens avec : cd`
+    const cased = isDir(m, m.user, '.') && list(m, m.user, '.').find((n) => n.toLowerCase() === name.toLowerCase())
+    if (cased) return `Linux distingue les majuscules : ${cased}`
+    const desk = net.hosts?.poste
+    if (desk && m.device !== 'poste' && home(desk, name)) return `Ce chemin existe sur ton poste, mais tu es sur ${m.hostname}. Reviens avec : exit`
+  }
+}
+
 function runCommand(m: Machine, net: Network, command: Command, stdin: string[] | null, last: boolean, result: ShellOutput) {
   const memory = session(m)
   const variables: Record<string, string> = { HOME: m.home, USER: m.user, PWD: m.cwd, HOSTNAME: m.hostname, SHELL: '/bin/bash', '?': String(memory.code) }
@@ -156,6 +173,10 @@ function runCommand(m: Machine, net: Network, command: Command, stdin: string[] 
   })
 
   const lines: Line[] = []
+  const orient = (to: Line[], paths: string[]) => {
+    const text = to.some((l) => l.tone === 'error' && l.text.endsWith(MISSING)) && astray(m, net, paths)
+    if (text) to.push({ text, tone: 'help' })
+  }
   let out: { path: string; append: boolean } | null = null
   let err: string | null = null
   try {
@@ -175,12 +196,14 @@ function runCommand(m: Machine, net: Network, command: Command, stdin: string[] 
     }
   } catch (e) {
     result.lines.push({ text: `bash: ${messageOf(e)}`, tone: 'error' })
+    orient(result.lines, command.redirects.map(({ to }) => expand(to, variable, m.home).text))
     memory.code = 1
     return []
   }
 
   const [name, ...args] = words
   memory.code = name === undefined ? 0 : launch({ machine: m, net, user: m.user, name, args, stdin, screen: last && !out, lines, result })
+  orient(lines, args)
 
   const isOut = (l: Line) => !l.tone || !!command.merge
   const save = (path: string, kept: Line[]) => {
@@ -327,8 +350,7 @@ export const shell: Shell = {
     const m = current(seat)
     const { ask } = session(m)
     if (ask) return ask.label
-    const inHome = m.cwd === m.home || m.cwd.startsWith(`${m.home}/`)
-    return `${m.user}@${m.hostname}:${inHome ? `~${m.cwd.slice(m.home.length)}` : m.cwd}${m.user === 'root' ? '#' : '$'} `
+    return `${m.user}@${m.hostname}:${place(m)}${m.user === 'root' ? '#' : '$'} `
   },
   readFile: (seat, path) => {
     const m = current(seat)

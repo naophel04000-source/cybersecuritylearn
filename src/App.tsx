@@ -295,9 +295,11 @@ export function App({ onRestart }: { onRestart: () => void }) {
   const next = [...MISSIONS.slice(index + 1), ...MISSIONS.slice(0, index)].find((m) => !best[m.id])
 
   const machine = seat && (machines.current[seat] ??= boot(mission, world, machines.current, [seat])[seat]!)
+  /** L'ordinateur de l'étape : le tien, sauf mention contraire. Une simple question se répond de n'importe où. */
+  const desk = step?.seat ?? (step?.solve || !['text', 'choice', 'case', 'disk'].includes(step?.expects ?? 'choice') ? 'poste' : undefined)
   /** Assis là où l'étape se joue, ou connecté dessus par ssh. */
-  const there = !step?.seat || seat === step.seat || (!!machine && shell.current(machine).device === step.seat)
-  const away = step?.visit ? null : step?.seat && !there ? step.seat : seat ? null : 'poste'
+  const there = !desk || seat === desk || (!!machine && shell.current(machine).device === desk)
+  const away = step?.visit ? null : desk && !there ? desk : seat ? null : 'poste'
   const guests = guestsOf(world.net)
   /** Reste affiché au bilan : on relit ses preuves avec la solution sous les yeux. */
   const file = mission.steps.find((s) => s.board)?.board

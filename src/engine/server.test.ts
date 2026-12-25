@@ -24,6 +24,11 @@ it('ne déchiffre qu’avec le bon mot de passe', () => {
   expect(decrypt(secret, 'bon')).toBe('salaires : été 2026\n')
   expect(decrypt(secret, 'mauvais')).toBeNull()
 })
+it('dit quand le fichier est resté sur ton poste', () => {
+  const { serveur } = setup()
+  expect(serveur('ls Documents')).toContain('existe sur ton poste, mais tu es sur serveur')
+  expect(serveur('ls absent')).not.toContain('ton poste')
+})
 it('ouvre une session SSH par mot de passe, puis revient', () => {
   const { hosts, poste } = setup()
   expect(poste('ssh admin@serveur.quai9.lan')).toContain('authenticity')

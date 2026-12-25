@@ -194,6 +194,14 @@ describe('terminal', () => {
   it.each([['ls-la', 'ls -la'], ['cd..', 'cd ..'], ['cd.. Documents', 'cd .. Documents'], ['sl', 'ls'], ['gerp', 'grep'], ['mkdri a', 'mkdir'], ['ipa', 'ip']])('devine la faute de frappe : %s', (typed, meant) => {
     expect(sh(typed)).toContain(` : ${meant}`)
   })
+  it('dit quand le chemin part d’un autre dossier', () => {
+    const lost = 'Ce chemin part de ton dossier, mais tu es dans ~/Documents. Reviens avec : cd'
+    expect(sh('cd Documents; cat Documents/*.csv')).toBe(`cat: Documents/*.csv: Aucun fichier ou dossier de ce type\n${lost}`)
+    expect(sh('echo ok > Documents/vu.txt')).toContain(lost)
+    expect(sh('cat absent.txt')).not.toContain('Reviens')
+    expect(sh('cd; cat Documents/absent.txt')).not.toContain('Reviens')
+    expect(sh('ls documents')).toContain('Linux distingue les majuscules : Documents')
+  })
   it('ne devine rien au hasard', () => expect(sh('cowsay salut')).toContain('Tape help'))
   it('Ctrl+C abandonne une question ou une ligne', () => {
     sh('passwd')
