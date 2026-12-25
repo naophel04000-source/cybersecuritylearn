@@ -102,7 +102,7 @@ describe('fichiers et droits', () => {
     expect(sh('cp -r Images Images/copie')).toContain('dans lui-même')
     expect(sh('mv Images Images/copie')).toContain('dans lui-même')
     expect(sh('rm Images')).toContain('est un dossier')
-    expect(sh('rm -r Images; rm -f absent; find . -name "n*"')).toBe('')
+    expect(sh('rm -r Images; rm -f absent; find . -name "n*"')).toBe('find n’a rien trouvé à partir d’ici.')
   })
   it('refuse rm -rf / et survit à un disque vidé', () => {
     expect(sh('sudo rm -rf /')).toContain('dangereux')

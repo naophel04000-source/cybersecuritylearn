@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { isClientPc } from './engine/network'
-import { isDone, reward, start, submit, takeHint, type Answer, type Progress } from './engine/mission'
+import { isDone, reward, start, submit, takeHint, type Answer, type Mission, type Progress, type Step } from './engine/mission'
 import type { Response } from './engine/http'
 import type { Machine } from './engine/machine'
 import { shell } from './engine/shell'
@@ -36,6 +36,11 @@ const ABOUT: Record<string, string> = {
   camera: 'Elle filme le quai.',
   phare: 'De l’autre côté de l’eau : Internet.',
 }
+
+/** L'ordinateur où se joue une étape : le tien, sauf mention contraire. Une simple question se répond de n'importe où. */
+const deskOf = (step?: Step) => step?.seat ?? (step && (step.solve || !['text', 'choice', 'case', 'disk'].includes(step.expects)) ? 'poste' : undefined)
+/** Ces commandes visent une autre machine : on les lance justement d'ailleurs. */
+const REMOTE = /^\s*(sudo\s+)?(ssh|scp|ssh-copy-id|nmap|nc|curl|ping|traceroute|dig|nslookup|ab|exit|help|man|clear)\b/
 
 const NO_PINS: Pins = { cards: [], links: {} }
 /** Le niveau en cours, mis de côté le temps d'une tâche du jour. */
@@ -126,6 +131,9 @@ export function App({ onRestart }: { onRestart: () => void }) {
     return () => removeEventListener('pagehide', keep)
   })
 
+  /** « à ton poste », « au serveur », « au PC de Nina ». */
+  const at = (id: string) => (id === 'poste' ? 'à ton poste' : `au ${world.net.devices.find((d) => d.id === id)!.name.replace(/^S/, 's')}`)
+
   function answer(a: Answer) {
     // Sans avoir affiché la table, une bonne réponse ne serait qu'un coup de chance.
     if (step?.mark === 'neighbours' && (a.kind === 'choice' || a.kind === 'select') && a.kind === step.expects && !logs.poste?.some((l) => l.mark === 'neighbours'))
@@ -196,6 +204,9 @@ export function App({ onRestart }: { onRestart: () => void }) {
     if (out.edit) setEditing(out.edit)
     if (out.clear) return setLogs((all) => ({ ...all, [machine.device]: out.lines }))
     const { ping, port, web, scan } = out
+    const [here, desk] = [shell.current(machine).device, deskOf(step)]
+    /** Au mauvais ordinateur, une bonne commande ne trouve rien : on le dit, sauf si elle sert à rejoindre le bon. */
+    const astray = desk && seat !== desk && here !== desk && !secret && !shell.secret(machine) && !(desk !== 'poste' && REMOTE.test(cmd)) ? `Tu es ${at(here)}. Cette étape se passe ${at(desk)}.` : null
     const run: Answer = { kind: 'run', cmd: secret ? '' : cmd.trim(), lines: out.lines.map((l) => l.text), machine: shell.current(machine) }
     if (scan && step?.noisy) setError(world.net.devices.find((d) => d.id === 'serveur')!.nics[0]!.ip === scan ? null : 'Hors [périmètre] : cette machine n’est pas dans le contrat.')
     if (!ping) {
@@ -204,6 +215,8 @@ export function App({ onRestart }: { onRestart: () => void }) {
       if (web?.flag) answer({ kind: 'web', flag: web.flag })
       const shown = out.lines.map((l) => l.text)
       if (shown.some((l) => l.includes('"GET /')) && machine.device === step?.seat) answer({ kind: 'output', lines: shown })
+      if (step?.expects === 'run' && submit(mission, progress, world, run).progress.step > progress.step) return answer(run)
+      if (astray) return setError(astray)
       if (step?.expects === 'run') answer(run)
       return
     }
@@ -242,15 +255,15 @@ export function App({ onRestart }: { onRestart: () => void }) {
   }
 
   /** Change de partie : un autre niveau, une tâche du jour, ou le niveau qu'on avait laissé. */
-  function enter(id: string, to: Parked = { progress: start(newSeed()), machines: {}, pins: NO_PINS, logs: {} }) {
+  function enter(next: Mission | Task, to: Parked = { progress: start(newSeed()), machines: {}, pins: NO_PINS, logs: {} }) {
     timers.current.forEach(clearTimeout)
     setProgress(to.progress)
     // shortcut: les fichiers créés repartent à zéro avec les nouvelles adresses, à garder quand une mission s'étalera sur plusieurs parties.
     machines.current = to.machines
     setHub(null)
     setLogs(to.logs)
-    // Dans un nouveau lieu, on commence debout : on le découvre en marchant jusqu'à son poste.
-    if (seat !== 'poste' || chapterOf(id).site !== site) setSeat(null)
+    // On commence debout dans un nouveau lieu, pour le découvrir, et quand la suite se joue ailleurs : resté assis, on taperait au mauvais ordinateur.
+    if (seat !== 'poste' || chapterOf('from' in next ? next.from : next.id).site !== site || (deskOf(next.steps[to.progress.step]) ?? 'poste') !== 'poste') setSeat(null)
     setLooking(null)
     setEditing(null)
     setPins(to.pins)
@@ -264,21 +277,22 @@ export function App({ onRestart }: { onRestart: () => void }) {
 
   function play(id: string) {
     setTask(null)
-    setIndex(MISSIONS.findIndex((m) => m.id === id))
-    enter(id)
+    const to = MISSIONS.findIndex((m) => m.id === id)
+    setIndex(to)
+    enter(MISSIONS[to]!)
   }
 
   function playTask(id: string) {
     keep()
     const next = TASKS.find((t) => t.id === id)!
     setTask({ mission: next, back: task?.back ?? { progress, machines: machines.current!, pins, logs } })
-    enter(next.from)
+    enter(next)
   }
 
   function resume() {
     if (!task) return setHub(null)
     setTask(null)
-    enter(level.id, task.back)
+    enter(level, task.back)
   }
 
   /** Depuis la carte : le niveau en cours se reprend, les autres commencent. */
@@ -295,8 +309,7 @@ export function App({ onRestart }: { onRestart: () => void }) {
   const next = [...MISSIONS.slice(index + 1), ...MISSIONS.slice(0, index)].find((m) => !best[m.id])
 
   const machine = seat && (machines.current[seat] ??= boot(mission, world, machines.current, [seat])[seat]!)
-  /** L'ordinateur de l'étape : le tien, sauf mention contraire. Une simple question se répond de n'importe où. */
-  const desk = step?.seat ?? (step?.solve || !['text', 'choice', 'case', 'disk'].includes(step?.expects ?? 'choice') ? 'poste' : undefined)
+  const desk = deskOf(step)
   /** Assis là où l'étape se joue, ou connecté dessus par ssh. */
   const there = !desk || seat === desk || (!!machine && shell.current(machine).device === desk)
   const away = step?.visit ? null : desk && !there ? desk : seat ? null : 'poste'
@@ -379,7 +392,7 @@ export function App({ onRestart }: { onRestart: () => void }) {
         </div>
         </section>
       ) : (
-        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={away && (away === 'poste' ? 'à ton poste' : `au ${world.net.devices.find((d) => d.id === away)!.name.replace(/^S/, 's')}`)} onGo={go} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? there && !!seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (task || watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} onAnswer={(value) => answer({ kind: 'text', value })} />
+        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={away && at(away)} onGo={go} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? there && !!seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (task || watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} onAnswer={(value) => answer({ kind: 'text', value })} />
       )}
     </main>
     {hub && !showing && (

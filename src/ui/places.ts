@@ -71,7 +71,7 @@ export const SITES: Record<SiteId, Site> = {
   bureau: {
     box: [0, 0, 1200, 520], view: [40, 60, 1180],
     levels: [{ y: 420, from: 96, to: 764 }, { y: 246, from: 96, to: 668 }],
-    shafts: [[748, 668]], start: { x: 700, y: 420 }, pace: 1,
+    shafts: [[748, 668]], start: { x: 700, y: 420 }, pace: 1.35,
     places: { poste: put('bureau', 0, 1), imprimante: put('imprimante', 0, 1), serveur: put('serveur'), switch: put('switch'), router: put('router'), etabli: put('etabli'), intrus: put('intrus'), ...OUTSIDE },
     cables: {
       'poste>switch': [[230, 236], [230, 262], [392, 262], [392, 334]],

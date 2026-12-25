@@ -202,6 +202,11 @@ function walk(ctx: Context, path: string, visit: (path: string, node: FileNode) 
   if (node.type === 'dir') each(ctx, [path], () => list(ctx.machine, ctx.user, path).forEach((n) => walk(ctx, join(path, n), visit)))
 }
 
+/** Un vrai Linux ne répond rien quand il ne trouve rien. Un débutant croit alors à une panne. */
+const silent = (ctx: Parameters<Run>[0], text: string) => {
+  if (ctx.screen && !ctx.lines.length) ctx.lines.push({ text, tone: 'help' })
+}
+
 const grep: Run = (ctx) => {
   const { on, rest } = options(ctx, 'invrRcElh')
   const [pattern, ...paths] = rest
@@ -220,6 +225,7 @@ const grep: Run = (ctx) => {
       if (node.type === 'file') each(ctx, [path], () => search(path, toLines(read(ctx.machine, ctx.user, path))))
     }))
   } else for (const { name, lines } of inputs(ctx, paths)) search(name, lines)
+  silent(ctx, 'grep n’a trouvé aucune ligne.')
   return found ? 0 : 1
 }
 
@@ -279,6 +285,7 @@ const find: Run = (ctx) => {
   each(ctx, paths.length ? paths : ['.'], (p) => walk(ctx, p, (path, node) => {
     if (tests.every((t) => t(path, node))) print(ctx, [path])
   }))
+  silent(ctx, 'find n’a rien trouvé à partir d’ici.')
 }
 
 const echo: Run = (ctx) => {

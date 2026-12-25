@@ -239,7 +239,7 @@ export function World({ place, devices, guests, paused, goto, onUse }: Props) {
         // Sinon Entrée rejouerait l'appareil qu'on vient de quitter.
         if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
         go(toward(way, at))
-      } else if (key === 'enter' && !e.repeat && !target.closest('button, a')) {
+      } else if (key === 'enter' && !e.repeat && !goal && !target.closest('button, a')) {
         const best = nearest()
         if (best) go(site.places[slot(best.id)]!.stand, best.id)
       }
@@ -278,7 +278,9 @@ export function World({ place, devices, guests, paused, goto, onUse }: Props) {
   }
 
   return (
-    <div ref={root} className="world" data-place={place} data-paused={paused || undefined} inert={paused} onClick={onFloor}>
+    <div ref={root} className="world" data-place={place} data-paused={paused || undefined} inert={paused}
+      // Double clic sur « Aller au PC » : on est déjà debout au second, qui tomberait sur le décor et changerait de route.
+      onClickCapture={(e) => { if (e.detail > 1) e.stopPropagation() }} onClick={onFloor}>
       <div ref={map} className="world-map" style={{ aspectRatio: `${w0} / ${h0}` }}>
         <svg viewBox={site.box.join(' ')} aria-hidden="true">
           <defs><linearGradient id="beam"><stop offset="0" stopColor="#ffe9b0" stopOpacity="0" /><stop offset="1" stopColor="#ffe9b0" stopOpacity=".5" /></linearGradient></defs>

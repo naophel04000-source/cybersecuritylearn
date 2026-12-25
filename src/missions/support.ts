@@ -519,7 +519,7 @@ export const matinee: Mission = {
   steps: [
     act({
       say: 'Défi. Trois tickets, un seul PC : celui de l’accueil. Cette fois, je te laisse faire.',
-      goal: 'Lis `tickets.txt`, règle les trois pannes, puis termine par `df -h`.',
+      goal: 'Va au PC de l’accueil. Lis `tickets.txt`, règle les trois pannes, puis termine par `df -h`.',
       seat: 'pc-accueil',
       hints: [
         'Un ticket à la fois. Tu as déjà réparé chacune de ces pannes.',
