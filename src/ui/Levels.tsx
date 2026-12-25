@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Mission } from '../engine/mission'
 import type { Chapter } from '../missions/chapters'
 import './Levels.css'
@@ -20,9 +20,10 @@ export function grade(all: Mission[], best: Best, extra = 0) {
 }
 
 /** Le quai vu de face : un conteneur par niveau, une travée par chapitre. */
-export function Levels({ chapters, best, current, onPlay }: { chapters: Chapter[]; best: Best; current: string; onPlay: (id: string) => void }) {
+export function Levels({ chapters, best, current, onPlay, onAgain }: { chapters: Chapter[]; best: Best; current: string; onPlay: (id: string) => void; /** Reprend le niveau en cours à zéro, s'il est commencé. */ onAgain?: () => void }) {
   const all = chapters.flatMap((c) => c.missions)
   const here = useRef<HTMLButtonElement>(null)
+  const [sure, setSure] = useState(false)
   useEffect(() => {
     here.current?.focus()
     here.current?.scrollIntoView({ block: 'center' })
@@ -46,6 +47,7 @@ export function Levels({ chapters, best, current, onPlay }: { chapters: Chapter[
                       <span>{m.title.replace(/ (?=[:?!])/g, '\u00a0')}</span>
                       <small aria-label={n ? `${n} étoiles sur 3` : undefined}>{n ? '★'.repeat(n) + '☆'.repeat(3 - n) : m.boss ? 'Défi' : `${m.xp} XP`}</small>
                     </button>
+                    {m.id === current && onAgain && <button type="button" className="l-again" onClick={() => (sure ? onAgain() : setSure(true))}>{sure ? 'Tout reprendre à zéro ?' : 'Recommencer'}</button>}
                   </li>
                 )
               })}

@@ -5,7 +5,7 @@ import { request } from '../http'
 import { deviceById, isIp, route, toInt, toIp } from '../network'
 import { select, SqlError, type Row } from '../sql'
 import { ask, error, inputs, options, print, session, toLines, toText, usage, type Context, type Run } from './context'
-import { dir, fail, get, join, list, makeDir, messageOf, read, remove, write } from './files'
+import { DENIED, dir, fail, get, join, list, makeDir, messageOf, read, remove, write } from './files'
 import { address } from './networkCommands'
 
 const needRoot = (ctx: Context, why = 'il faut être root. Ajoute sudo devant') => ctx.user === 'root' || fail(why)
@@ -57,6 +57,7 @@ const ssh: Run = (ctx) => {
   const [user, host] = (rest[0] ?? usage('il manque la machine')).includes('@') ? rest[0]!.split('@') as [string, string] : [values.get('l') ?? ctx.user, rest[0]!]
   if (rest.length > 1) usage('ici, connecte-toi d’abord, puis tape tes commandes')
   const { target, ip, from } = reachSsh(ctx, host)
+  if (!rest[0]!.includes('@') && !values.has('l') && !accountsOf(target).some((a) => a.name === user)) ctx.lines.push({ text: `Sans nom devant, tu te présentes comme ${user}, inconnu là-bas. La forme complète : ssh admin@${host}`, tone: 'help' })
   const enter = (result: ShellOutput, how: string) => {
     authLog(target, `sshd[1900]: Accepted ${how} for ${user} from ${from} port 52144 ssh2`)
     const account = accountsOf(target).find((a) => a.name === user)!
@@ -82,13 +83,16 @@ const ssh: Run = (ctx) => {
   if (exists(machine, ctx.user, known) && read(machine, ctx.user, known).includes(ip)) return login(ctx.result)
   // Première connexion : le client montre l'empreinte du serveur et demande si on lui fait confiance.
   print(ctx, [`The authenticity of host '${host} (${ip})' can't be established.`, `ED25519 key fingerprint is SHA256:${toBase64(sha256(ip)).slice(0, 43)}.`])
-  ask(machine, 'Are you sure you want to continue connecting (yes/no)? ', false, (text, result) => {
-    if (text.trim() !== 'yes') return oops(result, 'Host key verification failed.')
+  const trust = (label: string) => ask(machine, label, false, (text, result) => {
+    if (/^no$/i.test(text.trim())) return oops(result, 'Host key verification failed.')
+    // Ni « y » ni « oui » : le vrai ssh veut le mot entier, et repose la question.
+    if (!/^yes$/i.test(text.trim())) return trust('Please type \'yes\' or \'no\': ')
     makeSsh(ctx)
     write(machine, ctx.user, known, `${ip} ssh-ed25519 ${toBase64(sha256(ip)).slice(0, 43)}\n`, true)
     say(result, `Warning: Permanently added '${host}' (ED25519) to the list of known hosts.`)
     login(result)
   })
+  trust('Are you sure you want to continue connecting (yes/no)? ')
 }
 function makeSsh({ machine, user }: Context) {
   const home = get(machine, user, machine.home)
@@ -114,7 +118,7 @@ const copyId: Run = (ctx) => {
   const [user, host] = (rest[0] ?? usage('il manque utilisateur@machine')).split('@')
   if (!user || !host) return usage('il manque utilisateur@machine')
   const path = `${machine.home}/.ssh/id_ed25519.pub`
-  if (!exists(machine, me, path)) fail('aucune clé publique trouvée. Crée-la avec ssh-keygen')
+  if (!exists(machine, me, path)) fail(machine.device !== 'poste' && exists(ctx.net.hosts?.poste ?? machine, 'root', '/home/tech/.ssh/id_ed25519.pub') ? `ta clé est sur ton poste, et tu es sur ${machine.hostname}. Reviens avec : exit` : 'aucune clé publique trouvée. Crée-la avec ssh-keygen')
   const key = read(machine, me, path)
   const { target, from } = reachSsh(ctx, host)
   if (trusts(target, user, key)) return print(ctx, ['/usr/bin/ssh-copy-id: WARNING: All keys were skipped because they already exist on the remote system.'])
@@ -277,7 +281,10 @@ const fail2ban: Run = (ctx) => {
 
 // ——— Processus et comptes
 const ps: Run = (ctx) => {
-  print(ctx, [`${'USER'.padEnd(10)}${'PID'.padStart(5)} ${'%CPU'.padStart(5)} ${'%MEM'.padStart(5)} COMMAND`, ...processes(ctx.machine).map((p) => `${p.user.padEnd(10)}${String(p.pid).padStart(5)} ${p.cpu.toFixed(1).padStart(5)} ${p.mem.toFixed(1).padStart(5)} ${p.cmd}`)])
+  const [, down, by] = ctx.args.join(' ').match(/--sort[= ](-?)%?(cpu|mem|pid)\b/) ?? []
+  const all = [...processes(ctx.machine)]
+  if (by) all.sort((a, b) => (a[by as 'cpu'] - b[by as 'cpu']) * (down ? -1 : 1))
+  print(ctx, [`${'USER'.padEnd(10)}${'PID'.padStart(5)} ${'%CPU'.padStart(5)} ${'%MEM'.padStart(5)} COMMAND`, ...all.map((p) => `${p.user.padEnd(10)}${String(p.pid).padStart(5)} ${p.cpu.toFixed(1).padStart(5)} ${p.mem.toFixed(1).padStart(5)} ${p.cmd}`)])
 }
 const kill: Run = (ctx) => {
   const { machine: m, user } = ctx
@@ -340,7 +347,7 @@ const deluser: Run = (ctx) => {
   const user = ctx.args.find((a) => !a.startsWith('-')) ?? usage('il manque un nom d’utilisateur')
   const account = accountsOf(m).find((a) => a.name === user) ?? fail(`l’utilisateur « ${user} » n’existe pas`)
   // Un compte au numéro 0 est root : les vrais outils refusent, sauf si on insiste.
-  if (account.uid === 0 && user !== 'root' && !ctx.args.includes('-f')) fail(`user ${user} is currently used by process 1. Avec userdel, -f force la suppression`)
+  if (account.uid === 0 && user !== 'root' && !ctx.args.some((a) => /^(-\w*f\w*|--force)$/.test(a))) fail(`user ${user} is currently used by process 1. Avec userdel, -f force la suppression`)
   if (user === 'root' || user === m.user || (account.uid && account.uid < 1000)) fail(`refus de supprimer « ${user} » : ce compte sert au système`)
   for (const path of ['/etc/passwd', '/etc/shadow']) write(m, 'root', path, readRoot(m, path).split('\n').filter((l) => !l.startsWith(`${user}:`)).join('\n'))
   print(ctx, [`info: Removing user \`${user}' ...`])
@@ -404,17 +411,31 @@ const sha: Run = (ctx) => {
     }
     return
   }
-  let bad = 0
+  let [bad, lost, seen, closed] = [0, 0, 0, false]
   for (const line of inputs(ctx, rest).flatMap((i) => i.lines)) {
     const [, hash, path] = line.match(/^([0-9a-f]{64})\s+\*?(.+)$/) ?? []
     if (!path) continue
-    let state = 'FAILED open or read'
-    try { state = sum(path) === hash ? 'OK' : 'FAILED' } catch (e) { messageOf(e) }
-    if (state !== 'OK') bad++
-    print(ctx, [`${path}: ${state}`])
+    seen++
+    try {
+      const same = sum(path) === hash
+      if (!same) bad++
+      print(ctx, [`${path}: ${same ? 'OK' : 'FAILED'}`])
+    } catch (e) {
+      lost++
+      closed ||= messageOf(e) === DENIED
+      print(ctx, [`${path}: FAILED open or read`])
+      error(ctx, `sha256sum: ${path}: ${messageOf(e)}`)
+    }
+  }
+  if (!seen) return fail(`${rest[0] ?? '-'}: aucune ligne ne contient d’empreinte`)
+  if (lost) {
+    print(ctx, [`sha256sum: WARNING: ${lost} listed file${lost > 1 ? 's' : ''} could not be read`])
+    const folder = rest[0]?.match(/^(.+)\/[^/]+$/)?.[1]
+    // Rien n'a été comparé : ce n'est pas la preuve d'un fichier modifié.
+    ctx.lines.push({ text: closed ? 'Fichier illisible, donc pas contrôlé. Ajoute sudo devant.' : folder ? `Fichier introuvable, donc pas contrôlé. Les noms de la liste partent de son dossier : cd ${folder}` : 'Fichier introuvable, donc pas contrôlé.', tone: 'help' })
   }
   if (bad) print(ctx, [`sha256sum: WARNING: ${bad} computed checksum${bad > 1 ? 's' : ''} did NOT match`])
-  return bad ? 1 : 0
+  return bad + lost ? 1 : 0
 }
 const base64: Run = (ctx) => {
   const { on, rest } = options(ctx, 'd')
@@ -450,7 +471,8 @@ const openssl: Run = (ctx) => {
   const value = (flag: string) => { const at = args.indexOf(flag); return at < 0 ? undefined : args[at + 1] }
   if (what === 'x509') {
     const cert = readCertificate(read(machine, user, value('-in') ?? usage('il manque -in <fichier>'))) ?? fail('Could not read certificate')
-    const shown = [args.includes('-subject') && `subject=CN = ${cert.subject}`, args.includes('-issuer') && `issuer=CN = ${cert.issuer}`, (args.includes('-dates') || args.includes('-startdate')) && `notBefore=${cert.from}`, (args.includes('-dates') || args.includes('-enddate')) && `notAfter=${cert.to}`]
+    const all = args.includes('-text')
+    const shown = [(all || args.includes('-subject')) && `subject=CN = ${cert.subject}`, (all || args.includes('-issuer')) && `issuer=CN = ${cert.issuer}`, (all || args.includes('-dates') || args.includes('-startdate')) && `notBefore=${cert.from}`, (all || args.includes('-dates') || args.includes('-enddate')) && `notAfter=${cert.to}`]
     return print(ctx, shown.filter((l) => l !== false))
   }
   if (what !== 'enc') return usage('ici, openssl connaît enc et x509')
@@ -556,16 +578,16 @@ const apt: Run = (ctx) => {
   const fresh = verb === 'install' ? names.filter((n) => !have.has(n)) : []
   const chosen = verb === 'install' ? old.filter(([n]) => names.includes(n)) : old
   if (!chosen.length && !fresh.length) return print(ctx, ['0 upgraded, 0 newly installed, 0 to remove.'])
-  const go = (result: ShellOutput) => {
+  const go = () => {
     chosen.forEach(([n, , now]) => have.set(n, now))
     fresh.forEach((n) => have.set(n, offered.get(n)!))
     write(m, 'root', INSTALLED, [...have].map((p) => `${p.join(' ')}\n`).join(''))
-    say(result, ...chosen.map(([n, was, now]) => `Setting up ${n} (${now}) over (${was}) ...`), ...fresh.map((n) => `Setting up ${n} (${offered.get(n)}) ...`), `${chosen.length} upgraded, ${fresh.length} newly installed, 0 to remove.`)
+    return [...chosen.map(([n, was, now]) => `Setting up ${n} (${now}) over (${was}) ...`), ...fresh.map((n) => `Setting up ${n} (${offered.get(n)}) ...`), `${chosen.length} upgraded, ${fresh.length} newly installed, 0 to remove.`]
   }
   if (chosen.length) print(ctx, ['The following packages will be upgraded:', `  ${chosen.map(([n]) => n).join(' ')}`])
   if (fresh.length) print(ctx, ['The following NEW packages will be installed:', `  ${fresh.join(' ')}`])
-  if (flags.includes('-y')) return go(ctx.result)
-  ask(m, 'Do you want to continue? [Y/n] ', false, (text, result) => (/^(y|yes|o|oui)?$/i.test(text.trim()) ? go(result) : say(result, 'Abort.')))
+  if (flags.includes('-y')) return print(ctx, go())
+  ask(m, 'Do you want to continue? [Y/n] ', false, (text, result) => (/^(y|yes|o|oui)?$/i.test(text.trim()) ? say(result, ...go()) : say(result, 'Abort.')))
 }
 
 // ——— Réseau du poste
@@ -593,7 +615,7 @@ const ipcalc: Run = (ctx) => {
 
 export const SERVER_COMMANDS: Record<string, Run> = {
   ssh, 'ssh-keygen': keygen, 'ssh-copy-id': copyId, ufw, nginx, systemctl, 'fail2ban-client': fail2ban, ps, kill, crontab, last,
-  passwd, deluser, userdel: deluser, chown, awk, sha256sum: sha, base64, john, openssl, tcpdump, exiftool, sqlite3: sqlite, apt, ab, dhclient, ipcalc,
+  passwd, deluser, userdel: deluser, chown, awk, sha256sum: sha, base64, john, openssl, tcpdump, exiftool, sqlite3: sqlite, apt, 'apt-get': apt, ab, dhclient, ipcalc,
 }
 /** Un pare-feu activé sans règle SSH coupe aussi celui qui l'active. */
 export const cutOff = (ctx: Pick<Context, 'net' | 'machine'>) => {

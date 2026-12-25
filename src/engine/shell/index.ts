@@ -1,6 +1,7 @@
 import type { Machine, Shell, ShellOutput } from '../machine'
 import type { Network } from '../network'
-import { readRoot, tick } from '../host'
+import { now, readRoot, tick } from '../host'
+import { deviceById } from '../network'
 import { ELSEWHERE, type Line } from '../terminal'
 import { error, options, print, session, toLines, toText, usage, UsageError, type Context, type Run } from './context'
 import { create, userOf } from './disk'
@@ -20,6 +21,9 @@ const ABSENT: Record<string, string> = {
   top: 'Pour voir les programmes : ps aux', htop: 'Pour voir les programmes : ps aux', tree: 'Pour voir les sous-dossiers : ls -R', reboot: 'Ici, les machines restent allumées.', shutdown: 'Ici, les machines restent allumées.',
   cls: 'Commande Windows. Sous Linux : clear', dir: 'Commande Windows. Sous Linux : ls', tracert: 'Commande Windows. Sous Linux : traceroute',
   wget: 'Pour télécharger une page : curl -o <fichier> <adresse>', su: 'Pour passer root : sudo -i',
+  killall: 'Ici, un par un : ps aux donne le PID, puis kill <PID>', pkill: 'Ici, un par un : ps aux donne le PID, puis kill <PID>', locate: 'Pour chercher un fichier : find <dossier> -name "<nom>"',
+  dpkg: 'Pour voir les programmes installés : apt list --installed', service: 'Ancienne commande. Aujourd’hui : systemctl restart <service>', stat: 'Pour les droits et la taille : ls -l <fichier>',
+  file: 'Pour deviner un fichier, lis son début : head -n 1 <fichier>', tee: 'Pour écrire dans un fichier : <commande> > <fichier>', rmdir: 'Pour supprimer un dossier : rm -r <dossier>', usermod: 'Pour verrouiller un compte : passwd -l <compte>',
 }
 
 const man: Run = (ctx) => {
@@ -72,7 +76,7 @@ const COMMANDS = new Map<string, Run>(Object.entries({
   man, help, aide: help, sudo, exit, logout: exit,
   whoami: (ctx) => print(ctx, [ctx.user]),
   id: (ctx) => print(ctx, [ctx.user === 'root' ? 'uid=0(root) gid=0(root) groupes=0(root)' : `uid=1000(${ctx.user}) gid=1000(${ctx.user}) groupes=1000(${ctx.user}),27(sudo)`]),
-  hostname: (ctx) => print(ctx, [ctx.machine.hostname]),
+  hostname: (ctx) => print(ctx, options(ctx, 'If').on.has('I') ? [deviceById(ctx.net, ctx.machine.device).nics.map((n) => n.ip).join(' ')] : [ctx.machine.hostname]),
   uname: (ctx) => {
     const { on } = options(ctx, 'asnrm')
     const parts = { s: 'Linux', n: ctx.machine.hostname, r: '6.8.0-45-generic', v: '#45-Ubuntu SMP PREEMPT_DYNAMIC', m: 'x86_64', o: 'GNU/Linux' }
@@ -80,7 +84,7 @@ const COMMANDS = new Map<string, Run>(Object.entries({
   },
   date: (ctx) => {
     if (ctx.args.length) usage('ici, date s’utilise seul')
-    print(ctx, [new Date().toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' })])
+    print(ctx, [now().toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' })])
   },
   history: (ctx) => {
     if (options(ctx, 'c').on.has('c')) ctx.machine.history.length = 0
@@ -161,6 +165,10 @@ function astray(m: Machine, net: Network, paths: string[]): string | undefined {
     if (path.startsWith('-') || matches(m, path).length) continue
     const inside = path.replace(/^\/+/, '')
     if (inside !== path && matches(m, inside).length) return `Le / du début part de la racine du disque. Sans lui : ${inside}`
+    // Le même chemin existe sur l'autre machine : c'est de place qu'il faut changer, pas de nom.
+    const [desk, far] = [net.hosts?.poste, net.hosts?.serveur]
+    if (desk && m.device !== 'poste' && home(desk, path)) return `Ce chemin existe sur ton poste, mais tu es sur ${m.hostname}. Reviens avec : exit`
+    if (far && m.device === 'poste' && home(far, path)) return 'Ce chemin existe sur le serveur, mais tu es sur ton poste.'
     let base = inside === path ? '' : '/'
     const name = inside.split('/').find((part) => !part || !matches(m, base + part).length || !(base += `${part}/`))
     if (!name) continue
@@ -171,8 +179,6 @@ function astray(m: Machine, net: Network, paths: string[]): string | undefined {
     if (base) continue
     const deeper = matches(m, '*/').flatMap((folder) => alike(m, folder, name)).filter((p) => isDir(m, m.user, p))
     if (deeper.length === 1) return `Ce dossier est rangé plus loin : ${deeper[0]}`
-    const desk = net.hosts?.poste
-    if (desk && m.device !== 'poste' && home(desk, name)) return `Ce chemin existe sur ton poste, mais tu es sur ${m.hostname}. Reviens avec : exit`
   }
 }
 

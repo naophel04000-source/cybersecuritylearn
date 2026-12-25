@@ -159,6 +159,31 @@ it('garde l’étape et explique après une erreur', () => {
   expect(r.error).toContain('eth0')
 })
 
+it('ne reste jamais muet quand le joueur prend de l’avance', () => {
+  for (const m of MISSIONS) m.steps.forEach((step, i) => {
+    // « ssh » et « cle-ssh » : prendre de l'avance, c'est déjà être connecté. L'étape est alors réussie en chemin.
+    if (!step.solve || step.expects !== 'run' || ['ssh', 'cle-ssh'].includes(m.id)) return
+    for (let j = i + 1; j < m.steps.length; j++) {
+      if (!m.steps[j]!.solve) continue
+      const hosts: Record<string, Machine> = {}
+      let answer: string | null = ''
+      for (const k of [...Array(i).keys(), j, i]) {
+        const { solve, seat = 'poste' } = m.steps[k]!
+        const w = m.build(7, i)
+        boot(m, w, hosts)
+        if (m.server) w.net.server = hosts.serveur
+        for (const move of solve?.(w) ?? []) {
+          const lines = typeof move === 'string' ? shell.execute(hosts[seat]!, w.net, move).lines.map((l) => l.text) : []
+          if (typeof move !== 'string') shell.writeFile(hosts[seat]!, move.path, move.edit(shell.readFile(hosts[seat]!, move.path) ?? ''))
+          if (answer !== null || k !== i) answer = step.check({ kind: 'run', cmd: typeof move === 'string' ? move : '', lines, machine: shell.current(hosts[seat]!) }, w)
+        }
+      }
+      // Réussi, ou une phrase qui dit quoi faire. Jamais le silence.
+      expect(answer, `${m.id} : étape ${j + 1} faite avant la ${i + 1}`).not.toBe('')
+    }
+  })
+})
+
 describe.each(MISSIONS.flatMap(({ id, demos }) => (demos ?? []).map((demo) => ({ id, demo, step: demo.step }))))('démonstration $id, étape $step', ({ id, demo, step }) => {
   const count = demo.beats(demo.build()).length
   const frames = Array.from({ length: count }, (_, i) => frame(demo, i))

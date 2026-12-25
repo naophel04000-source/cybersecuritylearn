@@ -25,9 +25,9 @@ export const Table = ({ rows }: { rows: string[][] }) => (
   </table>
 )
 
-type Props = { mission: Mission; progress: Progress; /** Où il faut être pour jouer cette étape, si on n'y est pas. */ away: string | null; onGo: () => void; /** Jauge de 0 à 100. */ noise?: number; table?: string[][]; error: string | null; canSubmit: boolean; /** Une démonstration prépare cette étape ; `new` tant qu'elle n'a pas été vue. */ demo?: 'new' | 'seen'; onDemo: () => void; onHint: () => void; onSubmit: () => void; onChoose: (value: string) => void; onAnswer: (value: string) => void }
+type Props = { mission: Mission; progress: Progress; /** Où il faut être pour jouer cette étape, si on n'y est pas. */ away: string | null; onGo: () => void; /** Jauge de 0 à 100. */ noise?: number; table?: string[][]; error: string | null; canSubmit: boolean; /** Une démonstration prépare cette étape ; `new` tant qu'elle n'a pas été vue. */ demo?: 'new' | 'seen'; onDemo: () => void; onHint: () => void; onAgain: () => void; onSubmit: () => void; onChoose: (value: string) => void; onAnswer: (value: string) => void }
 
-export function Ticket({ mission, progress, away, onGo, noise, table, error, canSubmit, demo, onDemo, onHint, onSubmit, onChoose, onAnswer }: Props) {
+export function Ticket({ mission, progress, away, onGo, noise, table, error, canSubmit, demo, onDemo, onHint, onAgain, onSubmit, onChoose, onAnswer }: Props) {
   const [term, setTerm] = useState<string | null>(null)
   const [folded, setFolded] = useState(false)
   const [value, setValue] = useState('')
@@ -60,6 +60,8 @@ export function Ticket({ mission, progress, away, onGo, noise, table, error, can
         </form>
       )}
       <div className="actions">
+        {/* Une erreur sans retour possible : la sortie est ici, pas à chercher dans la carte. */}
+        {error?.includes('Recommence le niveau') && <button type="button" className="main" onClick={onAgain}>Recommencer</button>}
         {away && <button type="button" className="main" onClick={onGo}>Aller {away}</button>}
         {step.expects === 'select' && !step.single && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>Valider</button>}
         {step.expects === 'disk' && !away && <button type="button" className="main" disabled={!canSubmit} onClick={onSubmit}>{step.action ?? 'Rejouer l’attaque'}</button>}

@@ -205,7 +205,8 @@ export const nomPerdu: Mission = {
       goal: 'Demande la page avec `curl http://meteo.example` et lis l’erreur.',
       hints: ['curl est un navigateur sans image.', 'L’erreur parle du nom, pas du site.', 'Tape `curl http://meteo.example`.'],
       solve: () => ['curl http://meteo.example'],
-      done: (a) => (shown(a, 'Could not resolve host') ? null : ''),
+      // Réparé avant même l'essai : la page s'affiche, et la suite reste à comprendre.
+      done: (a) => (shown(a, 'Could not resolve host') || (a.cmd.includes('meteo.example') && shown(a, '<h1>')) ? null : ''),
     }),
     act({
       say: 'Impossible de traduire ce nom. Le réseau, lui, marche-t-il ?',

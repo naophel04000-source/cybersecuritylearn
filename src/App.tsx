@@ -200,7 +200,11 @@ export function App({ onRestart }: { onRestart: () => void }) {
     const out = shell.execute(machine, world.net, cmd)
     if (stopped) return add(prompt)
     keep()
-    if (out.exit) return leave()
+    if (out.exit) {
+      // « exit » tapé sur son propre poste : c'est peut-être justement le geste attendu.
+      if (step?.expects === 'run') answer({ kind: 'run', cmd: cmd.trim(), lines: [], machine })
+      return leave()
+    }
     if (out.edit) setEditing(out.edit)
     if (out.clear) return setLogs((all) => ({ ...all, [machine.device]: out.lines }))
     const { ping, port, web, scan } = out
@@ -296,7 +300,10 @@ export function App({ onRestart }: { onRestart: () => void }) {
   }
 
   /** Depuis la carte : le niveau en cours se reprend, les autres commencent. */
-  const open = (id: string) => (id === level.id && (task || !best[id]) ? resume() : play(id))
+  const open = (id: string) => (id === level.id && (task || !done) ? resume() : play(id))
+  /** Le niveau en cours a avancé, coûté un indice ou reçu une commande : il y a de quoi le reprendre à zéro. */
+  const own = task?.back.progress ?? progress
+  const begun = !isDone(level, own) && (own.step > 0 || own.spent > 0 || own.hints > 0 || Object.values(task?.back.machines ?? machines.current).some((m) => m.history.length > 0))
 
   const total = Object.values(best).reduce((a, b) => a + b, daily.xp)
   const waiting = daily.picks.filter((id) => !daily.done.includes(id))
@@ -392,12 +399,12 @@ export function App({ onRestart }: { onRestart: () => void }) {
         </div>
         </section>
       ) : (
-        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={away && at(away)} onGo={go} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? there && !!seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (task || watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} onAnswer={(value) => answer({ kind: 'text', value })} />
+        <Ticket key={`${mission.id}${progress.step}`} mission={mission} progress={progress} away={away && at(away)} onGo={go} noise={step?.noisy ? noise(world.net.server!, world.net.devices.find((d) => d.id === world.self)!.nics[0]!.ip) : undefined} table={step?.table?.(world)} error={error} canSubmit={step?.expects === 'disk' ? there && !!seat : step?.board ? clues.every((id) => pins.links[id]) : picked.length > 0} demo={demo && (task || watched.includes(demoKey) ? 'seen' : 'new')} onDemo={() => setWatching(true)} onHint={() => setProgress(takeHint(progress))} onAgain={() => play(level.id)} onSubmit={() => answer(step?.expects === 'disk' ? { kind: 'disk', server: world.net.server! } : step?.board ? { kind: 'case', links: pins.links } : { kind: 'select', devices: picked })} onChoose={(value) => answer({ kind: 'choice', value })} onAnswer={(value) => answer({ kind: 'text', value })} />
       )}
     </main>
     {hub && !showing && (
       <Hub tab={hub} onTab={setHub} all={MISSIONS} best={best} extra={daily.xp} onClose={() => setHub(null)}>
-        {hub === 'niveaux' ? <Levels chapters={CHAPTERS} best={best} current={level.id} onPlay={open} />
+        {hub === 'niveaux' ? <Levels chapters={CHAPTERS} best={best} current={level.id} onPlay={open} onAgain={begun ? () => play(level.id) : undefined} />
           : hub === 'jour' ? <Today daily={daily} current={task?.mission.id} level={level.title} onPlay={playTask} onResume={resume} />
           : hub === 'defenses' ? <Defenses all={MISSIONS} best={best} onPlay={open} />
           : hub === 'carnet' ? <Notebook chapters={CHAPTERS} best={best} />

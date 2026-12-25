@@ -75,3 +75,4 @@ export const MANUAL: Record<string, Page> = {
 }
 MANUAL.logout = MANUAL.exit!
 MANUAL.userdel = MANUAL.deluser!
+MANUAL['apt-get'] = MANUAL.apt!

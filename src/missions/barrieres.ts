@@ -1,7 +1,7 @@
 import type { Mission, World } from '../engine/mission'
 import { allowed, firewallOn, isOn, knows, openPorts, passwordAllowed, readRoot, rulesOf, setPassword, sshOption, trusts } from '../engine/host'
 import { encrypt, sha256 } from '../engine/crypto'
-import { certificate, INSTALLED, OFFERED, outdated } from '../engine/shell/serverCommands'
+import { certificate, INSTALLED, OFFERED, outdated, readCertificate } from '../engine/shell/serverCommands'
 import { act, demo, example, find, has, modeOf, onServer, open, pick, put, rules, server, shown, user, withKey, type Setup } from './level'
 import { ipOf, office, SELF } from './office'
 
@@ -9,6 +9,7 @@ import { ipOf, office, SELF } from './office'
 const HOST = 'serveur.quai9.lan'
 const SSHD = '/etc/ssh/sshd_config'
 const ROBOT = '198.51.100.23'
+const VISITOR = '203.0.113.41'
 
 export const portesOuvertes: Mission = {
   id: 'portes-ouvertes',
@@ -170,7 +171,7 @@ export const pareFeuPrecis: Mission = {
       solve: (w) => [`sudo ufw allow from ${ipOf(w, SELF)} to any port 22 proto tcp`],
       done: (_, w) => {
         const mine = rulesOf(server(w)).filter((r) => r.action === 'allow' && r.port === '22' && r.from !== '0.0.0.0/0')
-        if (!mine.length) return ''
+        if (!mine.length) return rulesOf(server(w)).some((r) => r.port === 'any' && r.from.replace('/32', '') === ipOf(w, SELF)) ? 'Là, toutes les portes s’ouvrent à ton poste. Vise SSH seul, avec to any port 22.' : ''
         return mine.some((r) => r.from.replace('/32', '') === ipOf(w, SELF)) ? null : mine.some((r) => r.from.includes('/')) ? 'Là, tout le bureau peut entrer. Vise l’adresse de ton poste, seule.' : 'Ce n’est pas l’adresse de ton poste. Relis le plan.'
       },
     }),
@@ -183,8 +184,8 @@ export const pareFeuPrecis: Mission = {
       done: (_, w) => {
         const m = server(w)
         if (!allowed(m, ipOf(w, SELF), 22)) return 'Ton poste ne peut plus entrer. Remets la règle avec son adresse.'
-        if (!allowed(m, ROBOT, 80)) return 'Le site est fermé aux visiteurs. Remets : sudo ufw allow 80/tcp.'
-        return allowed(m, ROBOT, 22) ? '' : null
+        if (!allowed(m, VISITOR, 80)) return 'Le site est fermé aux visiteurs. Remets : sudo ufw allow 80/tcp.'
+        return allowed(m, VISITOR, 22) ? '' : null
       },
     }),
     pick({
@@ -367,13 +368,14 @@ export const espion: Mission = {
 
 const CRT = '/etc/nginx/ssl/intranet.crt'
 const NAME = 'intranet.quai9.lan'
+const NEXT = 'b.crt'
+const SIGNED = certificate({ subject: NAME, issuer: 'Autorité du port', from: 'Jan 12 00:00:00 2026 GMT', to: 'Jan 12 23:59:59 2027 GMT' })
 const certs = onServer((m) => {
   put(m, CRT, certificate({ subject: NAME, issuer: 'Autorité du port', from: 'Jan 11 00:00:00 2025 GMT', to: 'Jan 11 23:59:59 2026 GMT' }), 'root')
   put(m, '/home/admin/certificats/a.crt', certificate({ subject: NAME, issuer: NAME, from: 'Jan 12 00:00:00 2026 GMT', to: 'Jan 10 23:59:59 2036 GMT' }))
-  put(m, '/home/admin/certificats/b.crt', certificate({ subject: NAME, issuer: 'Autorité du port', from: 'Jan 12 00:00:00 2026 GMT', to: 'Jan 12 23:59:59 2027 GMT' }))
+  put(m, `/home/admin/certificats/${NEXT}`, SIGNED)
   put(m, '/home/admin/exemple.crt', certificate({ subject: 'wiki.example', issuer: 'Autorité du port', from: 'Sep  1 00:00:00 2025 GMT', to: 'Sep  1 23:59:59 2026 GMT' }))
 })
-const NEXT = 'b.crt'
 export const certificat: Mission = {
   id: 'certificat',
   title: 'Le cadenas a expiré',
@@ -415,8 +417,9 @@ export const certificat: Mission = {
       solve: () => [`sudo cp certificats/${NEXT} ${CRT}`],
       done: (_, w) => {
         const now = readRoot(server(w), CRT)
-        if (now === readRoot(server(w), `/home/admin/certificats/${NEXT}`)) return null
-        return now === readRoot(server(w), '/home/admin/certificats/a.crt') ? 'Celui-ci s’est signé lui-même. Prends l’autre.' : ''
+        if (now === SIGNED) return null
+        if (readCertificate(now)?.issuer === NAME) return 'Celui-ci s’est signé lui-même. Prends l’autre.'
+        return has(server(w), `/etc/nginx/ssl/${NEXT}`) ? 'nginx ne lit que intranet.crt. Donne ce nom à ta copie, au bout du chemin.' : ''
       },
     }),
     act({
@@ -479,7 +482,7 @@ export const sauvegarde: Mission = {
       goal: 'Remplace le fichier abîmé par celui du coffre.',
       hints: ['cp, la source, puis la destination.', 'La source est `/mnt/coffre/clients.db`.', 'Tape `cp /mnt/coffre/clients.db /srv/sauvegardes/`.'],
       solve: () => [`cp ${VAULT}/clients.db ${SAVED}/`],
-      done: (_, w) => (readRoot(server(w), `${SAVED}/clients.db`) === FILES['clients.db'] ? null : readRoot(server(w), `${VAULT}/clients.db`) !== FILES['clients.db'] ? 'Aïe : tu as copié dans l’autre sens. La bonne copie est perdue. Rejoue le niveau.' : ''),
+      done: (_, w) => (readRoot(server(w), `${SAVED}/clients.db`) === FILES['clients.db'] ? null : readRoot(server(w), `${VAULT}/clients.db`) !== FILES['clients.db'] ? 'Aïe : tu as copié dans l’autre sens. La bonne copie est perdue. Recommence le niveau.' : ''),
     }),
     act({
       seat: 'serveur',

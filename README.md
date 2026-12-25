@@ -44,7 +44,9 @@ npm run e2e      # joue tous les niveaux dans un navigateur (Playwright requis)
 
 Les lieux sont dessinés à partir de `src/ui/places.ts` (positions) et `src/missions/company.ts` (appareils). Un test vérifie qu'aucun niveau n'attend une commande jamais montrée avant.
 
-L'ordre est dans `src/missions/index.ts`. Un niveau s'écrit avec trois sortes d'étapes (`act`, `find`, `pick`, dans `level.ts`), et `logs.ts` fabrique ses journaux. Les tests jouent chaque niveau avec 25 parties différentes, et `node e2e/niveaux.mjs [id…]` le rejoue dans un navigateur.
+L'ordre est dans `src/missions/index.ts`. Un niveau s'écrit avec trois sortes d'étapes (`act`, `find`, `pick`, dans `level.ts`), et `logs.ts` fabrique ses journaux. Les tests jouent chaque niveau avec 25 parties différentes, et `node e2e/niveaux.mjs [id…]` le rejoue dans un navigateur. `node e2e/campagne.mjs [premier] [dernier]` enchaîne les niveaux dans une même partie, avec des rechargements de page.
+
+Dans l'histoire, on est toujours le 12 janvier 2026, à l'heure réelle (`now()` dans `src/engine/host.ts`).
 
 ## Revenir chaque jour
 
@@ -58,6 +60,8 @@ L'ordre est dans `src/missions/index.ts`. Un niveau s'écrit avec trois sortes d
 3. Une erreur dit quoi regarder ensuite. Les indices coûtent des XP ; dans une enquête, une conclusion fausse aussi.
 4. Le dernier indice donne toujours la solution.
 5. Avant chaque mission, une démonstration : Inès fait le geste sur un autre exemple, à l'écran, puis le joueur le refait seul. Elle se passe, se revoit gratuitement et ne montre jamais la réponse (`src/missions/demos.ts`).
+6. Une réponse juste est acceptée comme le joueur l'écrit : accents, guillemets, « 2h13 », chemin complet (`same` dans `level.ts`).
+7. Une étape faite en avance compte. Si le joueur a effacé ce qu'il fallait garder, le ticket le dit et propose « Recommencer » ; le même bouton est sur la carte des niveaux.
 
 ## Petits écrans
 

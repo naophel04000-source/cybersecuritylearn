@@ -1,5 +1,6 @@
 import type { Answer, Mission, Move, Run, Step, World } from '../engine/mission'
 import type { Machine } from '../engine/machine'
+import { isIp } from '../engine/network'
 import { publicKey, saveRules, setFirewall } from '../engine/host'
 import { get, locate, makeDir, write } from '../engine/shell/files'
 import type { Demo } from './demo'
@@ -12,14 +13,35 @@ type Base = Pick<Step, 'say' | 'who' | 'goal' | 'hints' | 'seat' | 'table' | 'of
 export const act = ({ done, ...s }: Base & { solve: (w: World) => Move[]; done: (a: Run, w: World) => string | null }): Step => ({
   ...s, expects: 'run', check: (a, w) => (a.kind === 'run' ? done(a, w) : null),
 })
-const clean = (t: string) => t.trim().toLowerCase().replace(/[’]/g, "'").replace(/^["'`]|["'`.]$/g, '').trim()
+/** Sans accents, majuscules, guillemets ni point final : « Léa. » et lea sont la même réponse. */
+const clean = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/’/g, "'").trim().replace(/^[«"'`<(\s]+|[»"'`>).,;!\s]+$/g, '').replace(/(?<=.)\/$/, '')
+/** Les mots qui habillent une réponse : « c'est le port 3306 », « le compte lea ». */
+const EXTRA = new Set("a au c'est compte de du dossier fichier heure il ip la le les mac nom numero n° pid port poste programme regle un une utilisateur vers y".split(' '))
+const bare = (t: string) => t.split(/\s+/).map((word) => word.replace(/^[ld]'/, '')).filter((word) => !EXTRA.has(word) && word !== 'adresse').join(' ')
+const COUNT = ['zero', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix']
+const time = (t: string) => t.match(/^(?:a )?(\d{1,2}) ?(?:h|:|heures?) ?(\d{2})(?: ?(?:min|mn|m|:) ?(?:(\d{2}) ?s?)?)?$/)?.slice(1).map((n) => n && Number(n))
+/** Une réponse juste reste juste écrite autrement : « 4 ports », « deux », « 02:13 », « 10.0.0.53/24 », ou avec le chemin complet. */
+export function same(given: string, right: string): boolean {
+  const [a, b] = [clean(given), clean(right)]
+  if (a === b || (bare(b) && bare(a) === bare(b)) || (b.length > 2 && a.endsWith(`/${b.replace(/^\//, '')}`))) return true
+  if (/^\d+$/.test(b)) {
+    const found = a.replace(/\p{L}+/gu, (word) => (word === 'une' ? '1' : COUNT.includes(word) ? String(COUNT.indexOf(word)) : word)).match(/\d+/g)
+    return found?.length === 1 && Number(found[0]) === Number(b)
+  }
+  if (isIp(b)) {
+    const found = a.match(/\d+(?:\.\d+){3}/g)
+    return found?.length === 1 && found[0] === b
+  }
+  const [mine, wanted] = [time(a), time(b)]
+  return !!mine && !!wanted && mine[0] === wanted[0] && mine[1] === wanted[1] && (mine[2] === undefined || mine[2] === wanted[2])
+}
 /** Le joueur tape ce qu'il a trouvé. `solve` : les commandes qui font apparaître la réponse. */
 export const find = ({ value, wrong, ...s }: Base & { value: (w: World) => string | string[]; wrong: string | ((v: string, w: World) => string); solve?: (w: World) => Move[] }): Step => ({
   ...s, expects: 'text',
   check: (a: Answer, w) => {
     if (a.kind !== 'text') return null
-    if ([value(w)].flat().map(clean).includes(clean(a.value))) return null
-    return typeof wrong === 'string' ? wrong : wrong(clean(a.value), w)
+    if ([value(w)].flat().some((right) => same(a.value, right))) return null
+    return typeof wrong === 'string' ? wrong : wrong(bare(clean(a.value)), w)
   },
   solution: (w) => ({ kind: 'text', value: [value(w)].flat()[0]! }),
 })

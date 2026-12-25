@@ -413,7 +413,11 @@ export const photoBavarde: Mission = {
       goal: 'Copie la photo sous le nom `publique.jpg`, dans le même dossier.',
       hints: ['cp, l’original, puis la copie.', 'Les deux chemins commencent par ~/Images/.', 'Tape `cp ~/Images/mouillage.jpg ~/Images/publique.jpg`.'],
       solve: () => [`cp ${PHOTO} ${PUBLIC}`],
-      done: (_, w) => (has(poste(w), PUBLIC) ? null : ''),
+      done: (a, w) => {
+        if (!has(poste(w), PHOTO)) return 'L’original a changé de nom. Rends-lui le sien avec mv, puis copie-le avec cp.'
+        if (has(poste(w), PUBLIC)) return null
+        return /^cp\b/.test(a.cmd) && !a.lines.length ? 'Copié, mais ailleurs ou sous un autre nom. Il faut : ~/Images/publique.jpg' : ''
+      },
     }),
     act({
       seat: 'poste',
@@ -494,7 +498,12 @@ export const preuves: Mission = {
       goal: 'Copie `/var/log/auth.log` dans le dossier `/srv/preuves`.',
       hints: ['cp copie. Il faut root pour lire ce journal.', 'sudo cp, le journal, puis le dossier.', `Tape \`sudo cp ${AUTH} ${PROOF}/\`.`],
       solve: () => [`sudo cp ${AUTH} ${PROOF}/`],
-      done: (_, w) => (has(server(w), `${PROOF}/auth.log`) ? null : ''),
+      done: (_, w) => {
+        const m = server(w)
+        if (!readRoot(m, AUTH).includes('from ')) return 'Tu as déplacé l’original. Remets-le à sa place avec mv, puis copie-le avec cp.'
+        if (has(m, `${PROOF}/auth.log`)) return null
+        return list(m, 'root', PROOF).some((name) => readRoot(m, `${PROOF}/${name}`) === readRoot(m, AUTH)) ? 'La copie est là, sous un autre nom. Garde auth.log : on saura d’où elle vient.' : ''
+      },
     }),
     act({
       seat: 'serveur',

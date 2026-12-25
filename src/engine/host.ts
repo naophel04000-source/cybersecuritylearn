@@ -141,13 +141,17 @@ export function userAllowed(m: Machine, user: string) {
   return (!only || only.split(/\s+/).includes(user.toLowerCase())) && (user !== 'root' || sshOption(m, 'PermitRootLogin', 'prohibit-password') !== 'no')
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-/** Le jour du scénario : tous les journaux du jeu datent du 12 janvier. */
-export function authLog(m: Machine, text: string) {
+/** Le jour du scénario : tout le jeu se passe le 12 janvier 2026, à l'heure qu'il est vraiment. */
+export function now() {
   const at = new Date()
+  at.setFullYear(2026, 0, 12)
+  return at
+}
+export function authLog(m: Machine, text: string) {
+  const at = now()
   const time = [at.getHours(), at.getMinutes(), at.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':')
   try {
-    write(m, 'root', '/var/log/auth.log', `${MONTHS[0]} 12 ${time} ${m.hostname} ${text}\n`, true)
+    write(m, 'root', '/var/log/auth.log', `Jan 12 ${time} ${m.hostname} ${text}\n`, true)
   } catch (e) {
     messageOf(e)
   }

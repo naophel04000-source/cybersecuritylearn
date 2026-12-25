@@ -16,24 +16,27 @@ const error = (text: string): Line => ({ text, tone: 'error' })
 export const ELSEWHERE: Record<string, string> = {
   ipconfig: 'Commande Windows. Sous Linux : ip a',
   ifconfig: 'Ancienne commande. Aujourd’hui : ip a',
-  netstat: 'Ancienne commande. Pour les routes : ip route',
+  netstat: 'Ancienne commande. Pour les ports : ss -tln. Pour les routes : ip route',
   arp: 'Ancienne commande. Aujourd’hui : ip neigh',
   telnet: 'Pour tester un port : nc -zv <adresse> <port>',
   route: 'Ancienne commande. Aujourd’hui : ip route',
 }
 
-function ip(net: Network, self: string, args: string[], contacted: string[]): Output {
+function ip(net: Network, self: string, asked: string[], contacted: string[]): Output {
   const device = deviceById(net, self)
+  const args = asked.filter((a) => !/^-(4|c|color)$/.test(a))
   const what = args[0] ?? ''
-  const showOnly = args.length <= 1 || (args.length === 2 && ['show', 'list'].includes(args[1]!))
-  if (what && showOnly && 'address'.startsWith(what)) {
+  // « ip a show eth0 » : une seule carte.
+  const [only] = args.slice(1).filter((a) => !['show', 'list', 'dev'].includes(a))
+  const showOnly = !only && args.length <= 2
+  const link = 'link'.startsWith(what)
+  if (what && (link || 'address'.startsWith(what)) && args.length <= 4 && (!only || only === 'lo' || device.nics.some((n) => n.dev === only))) {
     return say(
-      { text: '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536' },
-      { text: '    inet 127.0.0.1/8 scope host lo' },
-      ...device.nics.flatMap((n, i): Line[] => [
+      ...(only && only !== 'lo' ? [] : [{ text: '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536' }, ...(link ? [] : [{ text: '    inet 127.0.0.1/8 scope host lo' }])]),
+      ...device.nics.flatMap((n, i): Line[] => only && only !== n.dev ? [] : [
         { text: `${i + 2}: ${n.dev}: <${device.unplugged ? 'NO-CARRIER,BROADCAST,MULTICAST,UP' : 'BROADCAST,MULTICAST,UP,LOWER_UP'}> mtu 1500 state ${device.unplugged ? 'DOWN' : 'UP'}` },
         { text: `    link/ether ${n.mac}` },
-        ...(device.unplugged ? [] : [{ text: `    inet ${n.ip}/${n.prefix} brd ${broadcastOf(n.ip, n.prefix)} scope global ${n.dev}`, mark: 'address' as const }]),
+        ...(device.unplugged || link ? [] : [{ text: `    inet ${n.ip}/${n.prefix} brd ${broadcastOf(n.ip, n.prefix)} scope global ${n.dev}`, mark: 'address' as const }]),
       ]),
     )
   }

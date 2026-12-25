@@ -1,31 +1,39 @@
 import { HOST, log } from '../../sites/amarre'
-import { blocked, fromHosts, openPorts, processes, SERVICES as SYSTEM, serviceOf } from '../host'
+import { blocked, fromHosts, now, openPorts, processes, readRoot, SERVICES as SYSTEM, serviceOf } from '../host'
 import { hasDns, request } from '../http'
 import { deviceById, isIp, route, type Network } from '../network'
 import { run } from '../terminal'
 import { options, print, toLines, toText, usage, type Context, type Run } from './context'
 import { fail, write } from './files'
 
-const UNKNOWN = 'Nom ou service inconnu'
+/** Une adresse web entière n'est pas un nom : on montre la partie qui compte. */
+const unknown = (host: string) => fail(`${host}: Nom ou service inconnu${host.includes('/') ? `. Donne seulement le nom : ${host.replace(/^\w+:\/+/, '').split('/')[0]}` : ''}`)
 
 /** Le DNS seul, comme nslookup et dig. hasOwn : « constructor » n'est pas un nom de domaine. */
 function dns(net: Network, host: string): string | null {
   const name = host.toLowerCase().replace(/\.$/, '')
   return net.dns && Object.hasOwn(net.dns, name) ? net.dns[name]! : null
 }
+/** « serveur » tout court : la ligne search de resolv.conf complète le nom, comme sur un vrai poste. */
+function whole({ machine, net }: Context, host: string) {
+  const domain = readRoot(machine, '/etc/resolv.conf').match(/^\s*search\s+(\S+)/m)?.[1]
+  return domain && !host.includes('.') && dns(net, `${host}.${domain}`) ? `${host.toLowerCase()}.${domain}` : host
+}
+const nameserver = ({ machine }: Context) => readRoot(machine, '/etc/resolv.conf').match(/^\s*nameserver\s+(\S+)/m)?.[1] ?? '127.0.0.53'
 const nameOf = (net: Network, ip: string) => Object.entries(net.dns ?? {}).find(([, a]) => a === ip)?.[0]
 
 /** Adresse d'un nom comme le fait Ubuntu : /etc/hosts d'abord, puis le DNS. */
-export function address({ machine, net }: Context, host: string): string | null {
+export function address(ctx: Context, host: string): string | null {
+  const { machine, net } = ctx
   if (isIp(host)) return host
   const local = fromHosts(machine, host)
   if (local) return local
-  return hasDns(net, machine.device) ? dns(net, host) : null
+  return hasDns(net, machine.device) ? dns(net, whole(ctx, host)) : null
 }
 /** Le serveur DNS ne répond pas : nslookup, dig et host le disent chacun ainsi. */
 function silent(ctx: Context) {
   if (hasDns(ctx.net, ctx.machine.device)) return false
-  print(ctx, [';; communications error: timed out', ';; no servers could be reached'])
+  print(ctx, [`;; communications error to ${nameserver(ctx)}#53: timed out`, ';; no servers could be reached'])
   return true
 }
 /** 127.x.x.x désigne la machine elle-même : le moteur la connaît par sa carte réseau. */
@@ -50,7 +58,7 @@ const ping: Run = (ctx) => {
   const host = rest[0]
   // Une adresse mal écrite garde l'explication du moteur, plus utile que « nom inconnu ».
   if (rest.length !== 1 || !host || /^[\d.]+$/.test(host)) return engine(ctx, rest)
-  const ip = address(ctx, host) ?? fail(`${host}: ${UNKNOWN}`)
+  const ip = address(ctx, host) ?? unknown(host)
   const from = ctx.lines.length
   const code = engine(ctx, [ip])
   const first = ctx.lines[from]!
@@ -62,7 +70,7 @@ const nc: Run = (ctx) => {
   const at = ctx.args.findIndex((a) => !a.startsWith('-'))
   const host = ctx.args[at]
   if (!host || (/^[\d.]+$/.test(host) && !isIp(host))) return engine(ctx, ctx.args)
-  const ip = address(ctx, host) ?? fail(`${host}: ${UNKNOWN}`)
+  const ip = address(ctx, host) ?? unknown(host)
   return engine(ctx, ctx.args.with(at, reach(ctx, ip)))
 }
 
@@ -70,7 +78,7 @@ const traceroute: Run = (ctx) => {
   const { net, machine } = ctx
   const { rest } = options(ctx, 'n')
   const host = rest[0] ?? usage('il manque une adresse')
-  const ip = address(ctx, host) ?? fail(`${host}: ${UNKNOWN}`)
+  const ip = address(ctx, host) ?? unknown(host)
   const target = reach(ctx, ip)
   const trip = route(net, machine.device, target)
   remember(ctx, target)
@@ -110,19 +118,21 @@ const ss: Run = (ctx) => {
 const reverse = (ip: string) => `${ip.split('.').reverse().join('.')}.in-addr.arpa`
 
 const nslookup: Run = (ctx) => {
-  const host = ctx.args[0] ?? usage('il manque un nom')
+  const host = whole(ctx, ctx.args[0] ?? usage('il manque un nom'))
   if (silent(ctx)) return 1
+  const by = nameserver(ctx)
+  const head = [`Server:\t\t${by}`, `Address:\t${by}#53`, '']
   const found = isIp(host) ? nameOf(ctx.net, host) : dns(ctx.net, host)
   if (!found) {
-    print(ctx, ['Server:\t\t127.0.0.53', 'Address:\t127.0.0.53#53', '', `** server can't find ${isIp(host) ? reverse(host) : host}: NXDOMAIN`])
+    print(ctx, [...head, `** server can't find ${isIp(host) ? reverse(host) : host}: NXDOMAIN`])
     return 1
   }
   if (isIp(host)) return print(ctx, [`${reverse(host)}\tname = ${found}.`])
-  print(ctx, ['Server:\t\t127.0.0.53', 'Address:\t127.0.0.53#53', '', 'Non-authoritative answer:', `Name:\t${host}`, `Address: ${found}`])
+  print(ctx, [...head, 'Non-authoritative answer:', `Name:\t${host}`, `Address: ${found}`])
 }
 
 const host: Run = (ctx) => {
-  const asked = ctx.args[0] ?? usage('il manque un nom')
+  const asked = whole(ctx, ctx.args[0] ?? usage('il manque un nom'))
   if (silent(ctx)) return 1
   const found = isIp(asked) ? nameOf(ctx.net, asked) : dns(ctx.net, asked)
   const shown = isIp(asked) ? reverse(asked) : asked
@@ -143,16 +153,17 @@ const dig: Run = (ctx) => {
     `;; flags: qr rd ra; QUERY: 1, ANSWER: ${found ? 1 : 0}, AUTHORITY: 0, ADDITIONAL: 0`,
     '', ';; QUESTION SECTION:', `;${asked}.\t\tIN\tA`, '',
     ...(found ? [';; ANSWER SECTION:', `${asked}.\t300\tIN\tA\t${found}`, ''] : []),
-    ';; SERVER: 127.0.0.53#53(127.0.0.53) (UDP)',
+    `;; SERVER: ${nameserver(ctx)}#53(${nameserver(ctx)}) (UDP)`,
   ])
 }
 
 const curl: Run = (ctx) => {
-  const { on, values, rest } = options(ctx, 'IsSLk', 'o')
+  const { on, values, rest } = options(ctx, 'IisSLk', 'o')
   const asked = rest[0] ?? usage('il manque une adresse')
-  const [, scheme = 'http', name = '', port, path = ''] = asked.match(/^(?:([a-z][a-z\d+.-]*):\/\/)?([^/:?#]+)(?::(\d+))?([/?#].*)?$/i) ?? fail('(3) URL rejected: Malformed input to a URL function')
+  const [, scheme = 'http', typed = '', port, path = ''] = asked.match(/^(?:([a-z][a-z\d+.-]*):\/\/)?([^/:?#]+)(?::(\d+))?([/?#].*)?$/i) ?? fail('(3) URL rejected: Malformed input to a URL function')
   const secure = scheme.toLowerCase() === 'https'
   if (!secure && scheme.toLowerCase() !== 'http') fail(`(1) Protocol "${scheme}" not supported`)
+  const name = whole(ctx, typed)
   const found = address(ctx, name) ?? fail(`(6) Could not resolve host: ${name}`)
   const ip = reach(ctx, found)
   // Le nom trouvé dans /etc/hosts passe avant le DNS : request() reçoit donc la réponse déjà choisie.
@@ -167,16 +178,17 @@ const curl: Run = (ctx) => {
   if (page.error || (port && Number(port) !== usual)) cannot('Connection refused')
   // Sans -L, curl s'arrête à la redirection, comme en vrai.
   const body = page.to && !on.has('L') ? [] : toLines(page.html)
-  const lines = on.has('I')
+  const lines = on.has('I') || on.has('i')
     ? [
         `HTTP/1.1 ${page.status} ${{ 200: 'OK', 302: 'Found', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 500: 'Internal Server Error', 503: 'Service Temporarily Unavailable' }[page.status] ?? ''}`,
         'Server: nginx/1.24.0 (Ubuntu)',
-        `Date: ${new Date().toUTCString()}`,
+        `Date: ${now().toUTCString()}`,
         `Content-Type: text/${page.plain ? 'plain' : 'html'}; charset=utf-8`,
         ...(page.to ? [`Location: ${page.to}`] : []),
         `Content-Length: ${new TextEncoder().encode(page.html).length}`,
         'Connection: keep-alive',
         '',
+        ...(on.has('I') ? [] : body),
       ]
     : body
   const file = values.get('o')
@@ -190,7 +202,7 @@ const whois: Run = (ctx) => {
   const known = ctx.net.whois && Object.hasOwn(ctx.net.whois, name) ? ctx.net.whois[name]! : fail(`aucun domaine déposé sous le nom ${name}`)
   print(ctx, [
     `Domain Name: ${name}`,
-    `Creation Date: ${new Date(Date.now() - known.age * 864e5).toISOString().slice(0, 10)}  (il y a ${known.age > 730 ? `${Math.floor(known.age / 365)} ans` : `${known.age} jours`})`,
+    `Creation Date: ${new Date(now().getTime() - known.age * 864e5).toISOString().slice(0, 10)}  (il y a ${known.age > 730 ? `${Math.floor(known.age / 365)} ans` : `${known.age} jours`})`,
     `Registrant: ${known.owner}`,
   ])
 }
@@ -201,7 +213,7 @@ const nmap: Run = (ctx) => {
   const { on, values, rest } = options(ctx, 'sVSTPnFA', 'p')
   const host = rest[0] ?? usage('il manque une machine')
   if (rest.length > 1 || /[/*]/.test(host)) usage('ici, une seule machine à la fois')
-  const ip = address(ctx, host) ?? fail(`${host}: ${UNKNOWN}`)
+  const ip = address(ctx, host) ?? unknown(host)
   const target = reach(ctx, ip)
   const trip = route(ctx.net, ctx.machine.device, target)
   remember(ctx, target)

@@ -261,7 +261,7 @@ export const estEntre: Mission = {
       goal: 'Verrouille le compte lea avec `passwd` et sa petite lettre pour lock.',
       hints: ['Tu l’as fait pour un ancien collègue.', 'lock : -l. Et il faut être root.', 'Tape `sudo passwd -l lea`.'],
       solve: () => ['sudo passwd -l lea'],
-      done: (_, w) => { const lea = accountsOf(server(w)).find((a) => a.name === 'lea'); return !lea ? 'Le compte a disparu, et ses traces avec. Rejoue le niveau.' : lea.hash.startsWith('!') ? null : '' },
+      done: (_, w) => { const lea = accountsOf(server(w)).find((a) => a.name === 'lea'); return !lea ? 'Le compte a disparu, et ses traces avec. Recommence le niveau.' : lea.hash.startsWith('!') ? null : '' },
     }),
     find({
       seat: 'serveur',
@@ -360,7 +360,8 @@ export const videur: Mission = {
       goal: 'Constate-le depuis ton poste : `ssh admin@serveur.quai9.lan`.',
       hints: ['Retourne à ton poste.', 'La connexion doit être refusée.', `Tape \`ssh admin@${HOST}\`.`],
       solve: () => [`ssh admin@${HOST}`],
-      done: (a) => (shown(a, 'Connection refused') ? null : ''),
+      // Adresse déjà épargnée : le refus ne viendra plus, l'essai suffit.
+      done: (a, w) => (shown(a, 'Connection refused') || (a.cmd.startsWith('ssh ') && !banned(server(w)).includes(me(w))) ? null : ''),
     }),
     act({
       seat: 'serveur',
@@ -746,7 +747,7 @@ export const chauffe: Mission = {
       goal: 'Calcule-la : `sha256sum /tmp/.cache/kworkerd`.',
       hints: ['Le même fichier a la même empreinte partout dans le monde.', 'Des sites comme VirusTotal comparent ces empreintes.', `Tape \`sha256sum ${MINER}\`.`],
       solve: () => [`sha256sum ${MINER}`],
-      done: (a, w) => (shown(a, sha256(readRoot(server(w), MINER))) ? null : has(server(w), MINER) ? '' : 'Le fichier n’est plus là : impossible de l’identifier. Rejoue le niveau.'),
+      done: (a, w) => (shown(a, sha256(readRoot(server(w), MINER))) ? null : has(server(w), MINER) ? '' : 'Le fichier n’est plus là : impossible de l’identifier. Recommence le niveau.'),
     }),
     act({
       seat: 'serveur',
@@ -834,7 +835,8 @@ export const revient: Mission = {
       done: (a, w) => {
         const m = server(w)
         const task = readRoot(m, CRON).split('\n').some((l) => l.includes(MINER) && !l.trim().startsWith('#'))
-        if (mining(m)) return ''
+        // Arrêté trop tôt, il est revenu juste avant que la tâche disparaisse.
+        if (mining(m)) return !task && a.cmd.includes('crontab') && a.machine.history.slice(-4, -1).some((h) => /\bkill\b/.test(h)) ? 'La tâche a disparu, mais il était déjà revenu. Relis son PID avec ps aux.' : ''
         return task ? (/\bkill\b/.test(a.cmd) ? 'Il reviendra dans cinq minutes : la tâche est toujours là.' : '') : null
       },
     }),
@@ -844,7 +846,7 @@ export const revient: Mission = {
       goal: 'Relance `ps aux`. Il ne doit plus être là.',
       hints: ['Cherche un programme à 97 %.', 'S’il n’y en a plus, c’est gagné.', 'Tape `ps aux`.'],
       solve: () => ['ps aux'],
-      done: (a) => (shown(a, '/sbin/init') && !shown(a, MINER) ? null : ''),
+      done: (a) => (/\bps\b/.test(a.cmd) && !shown(a, MINER) ? null : ''),
     }),
     pick({
       say: 'Un attaquant prépare toujours son retour. On appelle ça la [persistance].',
@@ -875,10 +877,12 @@ const EXPORT = '/var/www/html/clients.csv'
 const LEAK = `${SITE}/clients.csv`
 const FIRST = ['Alma', 'Basile', 'Cléo', 'Diane', 'Élias', 'Fanny', 'Gaspard', 'Hana', 'Ilyes', 'Jade']
 const LAST = ['Arnal', 'Berthe', 'Cazal', 'Duverne', 'Escot', 'Fabre', 'Guérin']
+/** Combien de clients dans le fichier : tiré au sort, le même où qu'on le range ensuite. */
+const clients = (w: World) => dice(w)(180, 420)
 const leaking = night((m, w) => {
   guarded(m)
   const d = dice(w)
-  const n = d(180, 420)
+  const n = clients(w)
   // 06 39 98 : numéros réservés à la fiction, ils n'appellent personne.
   const rows = Array.from({ length: n }, (_, i) => `${LAST[i % 7]};${FIRST[i % 10]};client${i + 1}@mail.example;06 39 98 ${String(d(0, 99)).padStart(2, '0')} ${String(i % 100).padStart(2, '0')}`)
   put(m, EXPORT, `nom;prenom;mail;telephone\n${rows.join('\n')}\n`, 'admin')
@@ -918,7 +922,7 @@ export const fuite: Mission = {
       goal: 'Chaque ligne a un seul @ : `grep -c \'@\' /var/www/html/clients.csv`',
       hints: ['La première ligne nomme les colonnes : elle n’a pas de @.', 'grep -c compte les lignes trouvées.', 'Tape la commande, puis recopie le nombre.'],
       solve: () => [`grep -c '@' ${EXPORT}`],
-      value: (w) => String(linesOf(server(w), EXPORT, '@').length),
+      value: (w) => String(clients(w)),
       wrong: 'Recopie le nombre affiché par grep -c.',
     }),
     act({
@@ -935,7 +939,7 @@ export const fuite: Mission = {
       goal: 'Demande encore la page : `curl -I http://serveur.quai9.lan/clients.csv`.',
       hints: ['Depuis ton poste, pas depuis le serveur.', 'Tu ne dois plus recevoir 200.', `Tape \`curl -I ${LEAK}\`.`],
       solve: () => [`curl -I ${LEAK}`],
-      done: (a) => (a.cmd.includes('clients.csv') && a.lines[0]?.startsWith('HTTP') && !shown(a, '200 OK') ? null : ''),
+      done: (a) => (a.cmd.includes('clients.csv') && (shown(a, '404') || shown(a, '403')) ? null : ''),
     }),
     pick({
       say: 'La fuite est bouchée, mais les données sont dehors. En Europe, la loi impose une suite.',

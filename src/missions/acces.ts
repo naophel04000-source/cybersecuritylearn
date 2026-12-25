@@ -1,9 +1,9 @@
-import type { Mission } from '../engine/mission'
+import type { Mission, World } from '../engine/mission'
 import type { Machine } from '../engine/machine'
 import { accountsOf, isOn, knows, loaded, readRoot, setPassword, sshOption, trusts } from '../engine/host'
 import { hashPassword, sha256 } from '../engine/crypto'
 import { ADMIN } from '../engine/shell/disk'
-import { get } from '../engine/shell/files'
+import { get, list } from '../engine/shell/files'
 import { act, demo, find, has, modeOf, onServer, pick, put, server, shown, user, withKey, type Setup } from './level'
 import { office } from './office'
 
@@ -53,7 +53,7 @@ export const droits: Mission = {
       done: (_, w) => {
         const mode = modeOf(server(w), PAY)
         if (mode === 0o600) return null
-        if (mode === null) return 'Le fichier a disparu. Rejoue le niveau pour le retrouver.'
+        if (mode === null) return 'Le fichier a disparu. Recommence le niveau pour le retrouver.'
         return mode === 0o644 ? '' : mode & 0o7 ? 'Les autres ont encore des droits. Leur chiffre est le dernier : il doit être 0.' : 'Presque. Il faut 6 pour toi, puis 0 et 0.'
       },
     }),
@@ -96,6 +96,8 @@ const drops = onServer((m) => {
   put(m, `${DROP}/LISEZMOI.txt`, 'Documents envoyés depuis le site.\n', 'root')
   put(m, '/srv/rapports/2025.txt', 'Rapport annuel\n', 'root')
 })
+/** Le site a pu écrire ici, quel que soit le nom choisi pour l'essai. */
+const deposited = (w: World) => list(server(w), 'root', DROP).some((name) => ownerOf(server(w), `${DROP}/${name}`) === 'www-data')
 export const proprietaire: Mission = {
   id: 'proprietaire',
   title: 'À qui est ce dossier ?',
@@ -110,7 +112,7 @@ export const proprietaire: Mission = {
       goal: 'Écris un fichier à sa place : `sudo -u www-data touch /srv/depots/essai`.',
       hints: ['`touch` crée un fichier vide.', '`sudo -u www-data` agit avec le compte du site.', 'Tape `sudo -u www-data touch /srv/depots/essai`.'],
       solve: () => [`sudo -u www-data touch ${DROP}/essai`],
-      done: (a) => (shown(a, 'Permission non accordée') ? null : ''),
+      done: (a, w) => (shown(a, 'Permission non accordée') || deposited(w) ? null : ''),
     }),
     find({
       seat: 'serveur',
@@ -118,7 +120,7 @@ export const proprietaire: Mission = {
       goal: 'À qui appartient ce dossier ? `ls -ld /srv/depots` montre le dossier lui-même.',
       hints: ['Le d de -ld veut dire : le dossier, pas son contenu.', 'Le propriétaire est la troisième colonne.', 'Tape `ls -ld /srv/depots` : c’est root.'],
       solve: () => [`ls -ld ${DROP}`],
-      value: () => 'root',
+      value: (w) => ['root', ownerOf(server(w), DROP)],
       wrong: 'Troisième colonne, juste après les droits et un nombre.',
     }),
     act({
@@ -139,7 +141,7 @@ export const proprietaire: Mission = {
       goal: 'Refais l’essai du début. Il doit passer sans un mot.',
       hints: ['C’est la première commande de ce niveau.', 'La flèche du haut rappelle tes commandes.', 'Tape `sudo -u www-data touch /srv/depots/essai`.'],
       solve: () => [`sudo -u www-data touch ${DROP}/essai`],
-      done: (_, w) => (has(server(w), `${DROP}/essai`) ? null : ''),
+      done: (_, w) => (deposited(w) ? null : ''),
     }),
     pick({
       seat: 'serveur',
@@ -587,7 +589,7 @@ function comeback(m: Machine): string | null {
   if (accountOf(m, 'hugo')?.hash.startsWith('$')) return 'Hugo entre : son compte et son mot de passe marchent toujours.'
   if (text.includes('hugo@portable')) return 'Hugo entre comme admin ! Sa clé est encore dans `/home/admin/.ssh/authorized_keys`.'
   if (!text.includes('tech@quai9')) return 'Hugo est dehors, mais toi aussi : ta clé a disparu de `authorized_keys`.'
-  if (!has(m, SCRIPT)) return 'Hugo est dehors, mais les sauvegardes sont mortes avec leur script. Rejoue le niveau.'
+  if (!has(m, SCRIPT)) return 'Hugo est dehors, mais les sauvegardes sont mortes avec leur script. Recommence le niveau.'
   const { owner, mode } = get(m, 'root', SCRIPT)
   if (owner === 'hugo' || mode & 0o2) return 'Hugo n’entre plus, mais il a piégé `/usr/local/bin/sauvegarde.sh` avant : root le lance chaque nuit.'
   return null

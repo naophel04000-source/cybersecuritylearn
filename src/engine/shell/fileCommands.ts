@@ -49,7 +49,7 @@ const du: Run = (ctx) => {
 }
 
 const ls: Run = (ctx) => {
-  const { on, rest } = options(ctx, 'lahd1R')
+  const { on, rest } = options(ctx, 'laAhd1RtrS')
   const { machine, user } = ctx
   const show = (items: { name: string; node: FileNode }[]) => {
     const names = items.map(({ name }) => (ctx.screen && /[\s'"\\$*?;|&<>()]/.test(name) ? `'${name}'` : name))
@@ -75,8 +75,11 @@ const ls: Run = (ctx) => {
   let first = !files.length
   const closed = (p: string) => `ls: impossible d’ouvrir le dossier « ${p} »`
   const enter = (p: string) => {
-    const names = list(machine, user, p).filter((n) => on.has('a') || !n.startsWith('.'))
+    const names = list(machine, user, p).filter((n) => on.has('a') || on.has('A') || !n.startsWith('.'))
     const items = [...(on.has('a') ? ['.', '..'] : []), ...names].map((name) => ({ name, node: get(machine, user, join(p, name)) }))
+    // -t est accepté : toutes les dates étant égales, il ne change pas l'ordre.
+    if (on.has('S')) items.sort((a, b) => sizeOf(b.node) - sizeOf(a.node))
+    if (on.has('r')) items.reverse()
     if (rest.length > 1 || on.has('R')) print(ctx, [...(first ? [] : ['']), `${p}:`])
     first = false
     if (on.has('l')) print(ctx, [`total ${items.reduce((n, { node }) => n + Math.ceil(sizeOf(node) / 4096) * 4, 0)}`])
@@ -134,22 +137,30 @@ const rm: Run = (ctx) => {
 }
 
 /** Partie commune de cp et mv : plusieurs sources vont forcément dans un dossier. */
-function transfer(ctx: Context, rest: string[], verb: string, action: (from: string, to: string) => void) {
+function transfer(ctx: Context, rest: string[], verbose: boolean, verb: string, action: (from: string, to: string) => void) {
   const to = rest.at(-1) ?? usage('il manque un fichier')
   const sources = rest.slice(0, -1)
   if (!sources.length) usage(`il manque la destination après « ${to} »`)
   const into = isDir(ctx.machine, ctx.user, to)
   if (sources.length > 1 && !into) fail(`la cible « ${to} » n’est pas un dossier`)
-  each(ctx, sources, (p) => action(p, into ? join(to, baseName(p)) : to), (p) => `${ctx.name}: impossible de ${verb} « ${p} » vers « ${to} »`)
+  each(ctx, sources, (p) => {
+    const at = into ? join(to, baseName(p)) : to
+    action(p, at)
+    if (verbose) print(ctx, [`'${p}' -> '${at}'`])
+  }, (p) => `${ctx.name}: impossible de ${verb} « ${p} » vers « ${to} »`)
 }
 const cp: Run = (ctx) => {
-  const { on, rest } = options(ctx, 'rRa')
-  transfer(ctx, rest, 'copier', (from, to) => {
-    if (!on.size && isDir(ctx.machine, ctx.user, from)) return error(ctx, `cp: -r non spécifié ; dossier « ${from} » ignoré`)
+  const { on, rest } = options(ctx, 'rRapfv')
+  const deep = ['r', 'R', 'a'].some((o) => on.has(o))
+  transfer(ctx, rest, on.has('v'), 'copier', (from, to) => {
+    if (!deep && isDir(ctx.machine, ctx.user, from)) return error(ctx, `cp: -r non spécifié ; dossier « ${from} » ignoré`)
     copy(ctx.machine, ctx.user, from, to)
   })
 }
-const mv: Run = (ctx) => transfer(ctx, options(ctx, 'f').rest, 'déplacer', (from, to) => move(ctx.machine, ctx.user, from, to))
+const mv: Run = (ctx) => {
+  const { on, rest } = options(ctx, 'fv')
+  transfer(ctx, rest, on.has('v'), 'déplacer', (from, to) => move(ctx.machine, ctx.user, from, to))
+}
 
 const chmod: Run = (ctx) => {
   // « -x » et « -w » sont des droits à retirer, pas des options.
@@ -208,7 +219,8 @@ const silent = (ctx: Parameters<Run>[0], text: string) => {
 }
 
 const grep: Run = (ctx) => {
-  const { on, rest } = options(ctx, 'invrRcElh')
+  const { on, values, rest } = options(ctx, 'invrRcElh', 'm')
+  const most = Number(values.get('m') ?? Infinity)
   const [pattern, ...paths] = rest
   if (pattern === undefined) return usage('il manque le texte à chercher')
   const test = matcher(pattern, { extended: on.has('E'), ignoreCase: on.has('i') })
@@ -216,7 +228,7 @@ const grep: Run = (ctx) => {
   let found = false
   const search = (name: string, lines: string[]) => {
     const prefix = (recursive || paths.length > 1) && !on.has('h') ? `${name}:` : ''
-    const kept = lines.flatMap((text, i) => (test(text) !== on.has('v') ? [prefix + (on.has('n') ? `${i + 1}:` : '') + text] : []))
+    const kept = lines.flatMap((text, i) => (test(text) !== on.has('v') ? [prefix + (on.has('n') ? `${i + 1}:` : '') + text] : [])).slice(0, most)
     found ||= kept.length > 0
     print(ctx, on.has('l') ? (kept.length ? [name] : []) : on.has('c') ? [prefix + kept.length] : kept)
   }
