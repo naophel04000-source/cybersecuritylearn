@@ -9,14 +9,13 @@ export const isOpen = (all: Mission[], i: number, best: Best) => i === 0 || !!al
 export const stars = (m: Mission, best: Best) => (best[m.id] ? (best[m.id]! >= m.xp * 0.9 ? 3 : best[m.id]! >= m.xp * 0.65 ? 2 : 1) : 0)
 
 const PLACES = { bureau: 'au petit bureau', entreprise: 'aux trois étages', siege: 'au siège' }
-const GRADES = ['Stagiaire IT', 'Technicien', 'Administrateur', 'Défenseur', 'Analyste SOC', 'Enquêteur', 'Architecte cybersécurité']
+const GRADES = ['Stagiaire IT', 'Technicien', 'Administrateur', 'Défenseur', 'Analyste SOC', 'Enquêteur', 'Architecte cybersécurité', 'Responsable du SOC', 'Responsable de la sécurité']
+// Un palier fixe, et non une part du total : ajouter des niveaux ne retire jamais un grade gagné. Le dernier se gagne à 80 % des XP.
+const STEP = 1200
 export function grade(all: Mission[], best: Best, extra = 0) {
-  const total = all.reduce((sum, m) => sum + m.xp, 0)
   const xp = extra + all.reduce((sum, m) => sum + Math.min(m.xp, best[m.id] ?? 0), 0)
-  // Le dernier grade demande 85 % des XP : quelques indices ne le ferment pas.
-  const size = (total * 0.85) / (GRADES.length - 1)
-  const at = Math.min(GRADES.length - 1, Math.floor(xp / size))
-  return { name: GRADES[at]!, next: GRADES[at + 1], left: Math.ceil(size * (at + 1) - xp), part: at === GRADES.length - 1 ? 1 : xp / size - at }
+  const at = Math.min(GRADES.length - 1, Math.floor(xp / STEP))
+  return { name: GRADES[at]!, next: GRADES[at + 1], left: STEP * (at + 1) - xp, part: at === GRADES.length - 1 ? 1 : xp / STEP - at }
 }
 
 /** Le quai vu de face : un conteneur par niveau, une travée par chapitre. */
