@@ -11,11 +11,11 @@ const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws
 const { MISSIONS } = await vite.ssrLoadModule('/src/missions/index.ts')
 const { boot } = await vite.ssrLoadModule('/src/missions/demo.ts')
 const { shell } = await vite.ssrLoadModule('/src/engine/shell/index.ts')
-const { ADMIN } = await vite.ssrLoadModule('/src/engine/shell/disk.ts')
 const [from = 1, to = MISSIONS.length] = process.argv.slice(2).map(Number)
 /** Ces formats libres ont leur propre test : on les passe ici. */
 const OWN = ['enquete-mail', 'porte-b']
-const plain = (t) => t.replace(/`\.$/, '`').replace(/[`[\]]/g, '').replace(/\s+/g, ' ').trim()
+// Hors d'une commande, les crochets marquent un mot du glossaire ; dedans, ils s'affichent.
+const plain = (t) => t.replace(/`\.$/, '`').split('`').map((part, i) => (i % 2 ? part : part.replace(/[[\]]/g, ''))).join('').replace(/\s+/g, ' ').trim()
 
 // Par http, comme le vrai site : ouvert en file://, Chromium oublie parfois localStorage quand on recharge.
 const site = createHttp((_, res) => res.setHeader('content-type', 'text/html').end(readFileSync('dist/index.html'))).listen(0, '127.0.0.1')
@@ -77,15 +77,8 @@ for (; index < to; index++) {
     const twin = hosts[seat]
     await until(s.goal)
     if (i === reloadAt) {
-      // Une connexion ssh ne survit pas à la fermeture de la page : le joueur la rouvre.
-      const far = shell.current(twin) !== twin
       await page.reload()
       await until(s.goal)
-      if (far) {
-        shell.execute(twin, w.net, 'exit')
-        await sit(seat)
-        for (const line of [`ssh admin@serveur.quai9.lan`, ADMIN]) if (shell.current(twin) === twin) { await type(line); shell.execute(twin, w.net, line) }
-      }
     }
     if (s.expects !== 'look') await sit(seat)
     for (const move of s.solve?.(w) ?? []) {

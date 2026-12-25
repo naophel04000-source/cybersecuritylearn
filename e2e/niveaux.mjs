@@ -16,7 +16,8 @@ const [width, height] = (process.env.SIZE ?? '1280x720').split('x').map(Number)
 const todo = MISSIONS.filter((m) => (only.length ? only.includes(m.id) : m.steps.some((s) => s.solve || s.expects === 'run') || m.demos?.length === 0 || m.steps.every((s) => ['text', 'choice'].includes(s.expects))))
 const SEED = 7
 const browser = await chromium.launch()
-const plain = (t) => t.replace(/`\.$/, '`').replace(/[`[\]]/g, '').replace(/\s+/g, ' ').trim()
+// Hors d'une commande, les crochets marquent un mot du glossaire ; dedans, ils s'affichent.
+const plain = (t) => t.replace(/`\.$/, '`').split('`').map((part, i) => (i % 2 ? part : part.replace(/[[\]]/g, ''))).join('').replace(/\s+/g, ' ').trim()
 
 async function play(m) {
   const page = await (await browser.newContext({ viewport: { width, height } })).newPage()

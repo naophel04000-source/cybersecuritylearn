@@ -4,6 +4,8 @@ import { isIp } from '../engine/network'
 import { request } from '../engine/http'
 import { shell } from '../engine/shell'
 import { MANUAL } from '../engine/shell/manual'
+import { CMDLETS } from '../engine/shell/powershell'
+import type { Cli } from '../engine/shell/cisco'
 import { GLOSSARY } from '../glossary'
 import type { Machine } from '../engine/machine'
 import type { Mission, Step, World } from '../engine/mission'
@@ -11,6 +13,7 @@ import { MISSIONS } from '.'
 import { escape } from '../sites/escape'
 import { boot, frame } from './demo'
 import { THREATS } from './defenses'
+import { grade } from '../ui/Levels'
 import { enqueteMail, PROOFS } from './enquete-mail'
 import { draw, finish, TASKS } from './quotidien'
 
@@ -19,7 +22,8 @@ const rich = (s: Step) => [s.say, s.goal, ...s.hints].join(' ')
 const copy = (hosts: Record<string, Machine>): Record<string, Machine> => JSON.parse(JSON.stringify(hosts), (k, v) => (k === 'entries' && v ? Object.assign(Object.create(null), v) : v))
 
 /** Joue une mission comme un joueur parfait : commandes tapées pour de vrai, disques gardés d'une étape à l'autre. */
-type Trial = { hosts: Record<string, Machine>; device: string }
+type Trial = { hosts: Record<string, Machine>; device: string; /** Où en est la connexion au switch. */ cli?: Cli }
+const trial = (hosts: Record<string, Machine>, machine: Machine): Trial => ({ hosts: copy(hosts), device: shell.current(machine).device, cli: structuredClone(shell.current(machine).cli) })
 function play(m: Mission, seed: number, look?: (step: Step, w: World, trials: Trial[], failed: boolean) => void) {
   let p = start(seed)
   const hosts: Record<string, Machine> = {}
@@ -36,7 +40,7 @@ function play(m: Mission, seed: number, look?: (step: Step, w: World, trials: Tr
       const seen: string[] = []
       const at = p.step
       let error: string | null = null
-      const trials = [{ hosts: copy(hosts), device: shell.current(machine).device }]
+      const trials = look ? [trial(hosts, machine)] : []
       let failed = false
       for (const move of step.solve(w)) {
         expect(p.step, `${step.goal} : réussi avant la fin de la solution`).toBe(at)
@@ -47,6 +51,7 @@ function play(m: Mission, seed: number, look?: (step: Step, w: World, trials: Tr
           failed ||= out.lines.some((l) => l.tone === 'error')
           lines = out.lines.map((l) => l.text)
           seen.push(...lines)
+          if (look && !shell.secret(machine)) trials.push(trial(hosts, machine))
         } else expect(shell.writeFile(machine, move.path, move.edit(shell.readFile(machine, move.path) ?? '')), move.path).toBeNull()
         if (step.expects !== 'run') continue
         const result = submit(m, p, w, { kind: 'run', cmd: typeof move === 'string' && !secret ? move : '', lines, machine: shell.current(machine) })
@@ -64,8 +69,8 @@ function play(m: Mission, seed: number, look?: (step: Step, w: World, trials: Tr
         expect(ranks.length, step.goal).toBeGreaterThan(1)
         if (!/^\d+$/.test(answer.value)) expect(first.map((r) => r.what.toLowerCase()), step.goal).toEqual([expect.stringContaining(answer.value.toLowerCase())])
       }
-      look?.(step, w, [...trials, { hosts: copy(hosts), device: shell.current(machine).device }], failed)
-    } else look?.(step, w, [{ hosts: copy(hosts), device: shell.current(machine).device }], false)
+      look?.(step, w, trials, failed)
+    } else look?.(step, w, [trial(hosts, machine)], false)
     if (step.expects === 'run') continue
     answer = step.solution!(w)
     expect(answer.kind).toBe(step.expects)
@@ -106,12 +111,13 @@ describe.each([...MISSIONS, ...TASKS])('mission $id, $title', (m) => {
   it('ne conseille que des commandes qui marchent', () => {
     play(m, 7, (s, w, trials, failed) => {
       if (failed) return // L'étape montre justement une erreur.
-      for (const [, cmd] of rich(s).matchAll(/`((?:sudo |[a-z][\w-]* )[^`<…]+)`/g)) {
+      for (const [, cmd] of rich(s).matchAll(/`((?:sudo |[a-z][\w-]* |[A-Z][a-z]+-[A-Z]\w+ )[^`<…]+)`/g)) {
         // « grep -r » seul est un morceau de commande ; dans un défi, le premier essai doit échouer.
         if (/^\w+ -\w+$|^sort \|/.test(cmd!) || (m.boss && s.goal.includes(cmd!))) continue
         // Sur une copie neuve à chaque fois, avant la solution ou après (« cd » d'abord, puis la commande).
-        const errors = trials.map(({ hosts, device }) => {
+        const errors = trials.map(({ hosts, device, cli }) => {
           const fresh = copy(hosts)
+          if (cli) fresh[device]!.cli = structuredClone(cli)
           return shell.execute(fresh[device]!, { ...w.net, hosts: fresh }, cmd!).lines.filter((l) => l.tone === 'error')
         })
         expect(errors.find((e) => !e.length) ?? errors[0], cmd).toEqual([])
@@ -173,9 +179,12 @@ it('ne reste jamais muet quand le joueur prend de l’avance', () => {
         boot(m, w, hosts)
         if (m.server) w.net.server = hosts.serveur
         for (const move of solve?.(w) ?? []) {
-          const lines = typeof move === 'string' ? shell.execute(hosts[seat]!, w.net, move).lines.map((l) => l.text) : []
+          const out = typeof move === 'string' ? shell.execute(hosts[seat]!, w.net, move).lines : []
+          const lines = out.map((l) => l.text)
           if (typeof move !== 'string') shell.writeFile(hosts[seat]!, move.path, move.edit(shell.readFile(hosts[seat]!, move.path) ?? ''))
           if (answer !== null || k !== i) answer = step.check({ kind: 'run', cmd: typeof move === 'string' ? move : '', lines, machine: shell.current(hosts[seat]!) }, w)
+          // Le terminal a refusé la commande et dit pourquoi : ce n'est pas du silence.
+          if (answer === '' && out.some((l) => l.tone === 'help')) answer = out.at(-1)!.text
         }
       }
       // Réussi, ou une phrase qui dit quoi faire. Jamais le silence.
@@ -210,8 +219,9 @@ it('chaque mission commence par une démonstration', () => {
 })
 
 it('n’attend jamais une commande que personne n’a encore montrée', () => {
+  const CISCO = ['enable', 'configure', 'vlan', 'name', 'interface', 'switchport', 'shutdown', 'description', 'show', 'write', 'permit', 'deny']
   /** Le premier mot de chaque morceau, sans « sudo » ni son option. */
-  const words = (text: string) => text.split(/[|;]|&&/).map((c) => c.trim().replace(/^sudo (-u \S+ )?/, '').split(/\s/)[0]!).filter((c) => c in MANUAL)
+  const words = (text: string) => text.split(/[|;]|&&/).map((c) => c.trim().replace(/^sudo (-u \S+ )?|^do /, '').split(/\s/)[0]!).filter((c) => c in MANUAL || c in CMDLETS || CISCO.includes(c))
   const seen = new Set<string>()
   for (const m of MISSIONS) {
     for (const d of m.demos ?? []) for (const b of d.beats(d.build())) words(b.cmd ?? '').forEach((c) => seen.add(c))
@@ -252,6 +262,11 @@ describe('tâches du jour', () => {
   })
 })
 
+it('sans faute ou presque, on atteint le dernier grade', () => {
+  const best = (part: number) => Object.fromEntries(MISSIONS.map((m) => [m.id, m.xp * part]))
+  expect(grade(MISSIONS, best(0.85)).next).toBeUndefined()
+  expect(grade(MISSIONS, best(0.7)).next).toBeDefined()
+})
 it('chaque barrière du tableau de bord mène à un niveau qui existe', () => {
   const walls = THREATS.flatMap((t) => t.walls.map(([, id]) => id))
   for (const id of walls) expect(MISSIONS.some((m) => m.id === id), id).toBe(true)

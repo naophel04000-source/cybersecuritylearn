@@ -22,6 +22,7 @@ npm run e2e      # joue tous les niveaux dans un navigateur (Playwright requis)
 
 - `src/engine` : réseau, web du jeu et règles de mission, sans interface
 - `src/engine/shell` : le terminal (disque, droits, pipes, commandes) ; tout est simulé, rien ne sort du navigateur
+- `src/engine/shell/powershell.ts` et `cisco.ts` : les deux autres terminaux, atteints par `ssh`. Le premier agit sur l'annuaire Windows (`src/engine/domain.ts`), le second sur le switch d'étage (`src/engine/switch.ts`)
 - `src/sites` : les sites du web du jeu
 - `src/missions` : une mission = un fichier de données
 - `src/ui` : les lieux où l'on marche, le plan, le ticket
@@ -38,7 +39,9 @@ npm run e2e      # joue tous les niveaux dans un navigateur (Playwright requis)
 | Le réseau | petit bureau | 10 | `reseau.ts` et les premières missions |
 | Les accès | trois étages | 9 | `acces.ts` |
 | Les barrières | trois étages | 9 | `barrieres.ts` |
+| Les cloisons | trois étages | 10 | `cloisons.ts` |
 | La surveillance | siège | 11 | `surveillance.ts` |
+| Le domaine | siège | 12 | `domaine.ts` |
 | L'attaque | siège | 1 | `porte-b.ts` |
 | L'enquête | siège | 9 | `enquete.ts`, `enquete-mail.ts` |
 
@@ -51,7 +54,7 @@ Dans l'histoire, on est toujours le 12 janvier 2026, à l'heure réelle (`now()`
 ## Revenir chaque jour
 
 - **Tâches du jour** (`src/missions/quotidien.ts`) : trois gestes déjà appris, redemandés sans donner la commande. Le tirage prend d'abord les moins récents, puis les niveaux les moins bien réussis. Une tâche reprend l'étape d'un niveau : il suffit d'écrire sa nouvelle consigne.
-- **Défenses** (`src/missions/defenses.ts`) : sept menaces et les barrières qui les arrêtent. Une barrière est un niveau réussi : c'est à la fois l'état de l'entreprise et l'arbre de compétences.
+- **Défenses** (`src/missions/defenses.ts`) : neuf menaces et les barrières qui les arrêtent. Une barrière est un niveau réussi : c'est à la fois l'état de l'entreprise et l'arbre de compétences.
 
 ## Règles d'interface
 

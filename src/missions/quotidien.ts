@@ -1,4 +1,4 @@
-import type { Mission } from '../engine/mission'
+import type { Mission, World } from '../engine/mission'
 import { MISSIONS } from '.'
 
 /** Une étape déjà réussie, redemandée un autre jour sans donner la commande : s'en souvenir la fait retenir. */
@@ -48,17 +48,31 @@ const ROWS: Row[] = [
   ['photo-bavarde', 0, 'Timo', 'Je peux publier `~/Images/mouillage.jpg` ? On n’y voit que l’eau.', 'Montre-lui : à quelle heure a-t-elle été prise ?'],
   ['preuves', 5, 'Inès', 'L’avocat attend le dossier `/srv/dossier-7`, avec ses empreintes.', 'Quel fichier a changé depuis ?'],
   ['chronologie', 0, 'Inès', 'Un concurrent connaît nos tarifs. sudo note tout dans `/var/log/auth.log`.', 'Quel compte a copié `tarifs.csv` ?', 'Tape `sudo grep \'tarifs\' /var/log/auth.log` : le nom est entre sudo: et TTY.'],
+  ['vlan-compta', 0, 'Inès', 'Le switch d’étage a été remplacé : le [VLAN] de la compta a disparu.', 'Recrée-le : numéro 20, nom COMPTA.', 'Depuis ton poste : `ssh admin@switch.quai9.lan`, enable, configure terminal, vlan 20, puis name COMPTA.'],
+  ['prises-libres', 0, 'Oda', 'On peut brancher un écran de plus à l’étage ?', 'Combien de prises sont libres sur le switch ?'],
+  ['tunnel', 4, 'Nina', 'Le VPN ne répond plus, de chez moi. Il écoute sur le port 51820, en UDP.', 'Ouvre ce port sur le serveur, et rien d’autre.'],
+  ['portable-vole', 2, 'Timo', 'J’ai encore oublié mon portable dans le train…', 'Coupe son accès au [VPN], sans gêner les autres.'],
+  ['compte-verrouille', 4, 'Léa', 'Mon compte est encore verrouillé. C’est moi : j’ai oublié la majuscule.', 'Rouvre-le, dans l’annuaire.', 'Connecte-toi : `ssh admin@annuaire.quai9.lan`. Puis tape Unlock-ADAccount lea.'],
+  ['trop-d-admins', 2, 'Inès', 'Timo est encore administrateur du domaine. Il conduit une grue.', 'Retire-lui ce droit, sans supprimer son compte.'],
+  ['depart-arrivee', 1, 'Inès', 'Hugo ne travaille plus ici, mais l’annuaire l’ignore.', 'Désactive son compte, sans l’effacer.'],
+  ['journal-windows', 1, 'Inès', 'Un compte est né cette nuit dans l’annuaire. Le numéro de l’événement : 4720.', 'Comment s’appelle ce compte ?'],
+  ['arrosage', 0, 'Inès', 'Des échecs cette nuit sur l’annuaire : l’événement 4625.', 'Quelle adresse échoue le plus ?'],
+  ['dossiers-partages', 1, 'Marc', 'N’importe qui peut lire les salaires, dans le partage Compta de l’annuaire !', 'Retire « Tout le monde » de ce partage.'],
+  ['antivirus-endormi', 1, 'Inès', 'L’antivirus de l’annuaire a encore les yeux fermés.', 'Rallume sa protection en temps réel.'],
+  ['siem', 1, 'Inès', 'Quelqu’un a raté des mots de passe sur l’annuaire. Une copie du journal est dans `/var/log/central`.', 'Quelle adresse vient d’Internet ?'],
 ]
 
 export const TASKS: Task[] = ROWS.map(([from, at, who, say, goal, solution]) => {
   const m = MISSIONS.find((o) => o.id === from)!
   const step = m.steps[at]!
   const demo = m.demos?.findLast((d) => d.step <= at)
+  // Reprise au milieu d'un niveau joué sur une autre machine : la connexion ssh est à refaire.
+  const solve = step.solve && ((w: World) => { const [door] = m.steps[0]!.solve?.(w) ?? []; const own = step.solve!(w); return at && step.seat !== 'serveur' && typeof door === 'string' && door.startsWith('ssh ') ? [door, ...own] : own })
   return {
     id: `jour/${from}/${at}`, from, title: m.title, xp: XP, server: m.server, setup: m.setup, practice: m.practice, recap: [],
     demos: demo && [{ ...demo, step: 0 }],
     build: (seed) => m.build(seed, at),
-    steps: [{ ...step, who, say, goal, hints: solution ? [step.hints[0], step.hints[1], solution] : step.hints }],
+    steps: [{ ...step, solve, who, say, goal, hints: solution ? [step.hints[0], step.hints[1], solution] : step.hints }],
   }
 })
 
