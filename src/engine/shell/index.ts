@@ -146,15 +146,31 @@ function launch(ctx: Context): number {
 /** Le dossier courant, comme l'invite l'écrit. */
 const place = (m: Machine) => (m.cwd === m.home || m.cwd.startsWith(`${m.home}/`) ? `~${m.cwd.slice(m.home.length)}` : m.cwd)
 
-/** Un chemin introuvable ici existe peut-être ailleurs : on a changé de dossier, ou d'ordinateur, sans y penser. */
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const digits = (text: string) => text.replace(/\D/g, '')
+/** Ce qui, dans le dossier `base`, s'appelle presque `name` : à un accent, une majuscule ou une lettre près. Un autre numéro est un autre fichier. */
+const alike = (m: Machine, base: string, name: string) => matches(m, `${base}*`).filter((path) => {
+  const [a, b] = [plain(path.slice(base.length)), plain(name)]
+  return a === b || (b.length > 2 && digits(a) === digits(b) && near(a, b))
+})
+
+/** Un chemin introuvable existe peut-être ailleurs, ou presque sous ce nom : on oriente, comme pour une commande inconnue. */
 function astray(m: Machine, net: Network, paths: string[]): string | undefined {
   const home = (on: Machine, name: string) => matches({ ...on, cwd: on.home }, name).length > 0
   for (const path of paths) {
-    const name = path.split('/')[0]!
-    if (!name || name.startsWith('-') || matches(m, name).length) continue
-    if (m.cwd !== m.home && home(m, name)) return `Ce chemin part de ton dossier, mais tu es dans ${place(m)}. Reviens avec : cd`
-    const cased = isDir(m, m.user, '.') && list(m, m.user, '.').find((n) => n.toLowerCase() === name.toLowerCase())
-    if (cased) return `Linux distingue les majuscules : ${cased}`
+    if (path.startsWith('-') || matches(m, path).length) continue
+    const inside = path.replace(/^\/+/, '')
+    if (inside !== path && matches(m, inside).length) return `Le / du début part de la racine du disque. Sans lui : ${inside}`
+    let base = inside === path ? '' : '/'
+    const name = inside.split('/').find((part) => !part || !matches(m, base + part).length || !(base += `${part}/`))
+    if (!name) continue
+    if (!base && m.cwd !== m.home && home(m, name)) return `Ce chemin part de ton dossier, mais tu es dans ${place(m)}. Reviens avec : cd`
+    const found = alike(m, base, name)
+    if (found.length === 1 && plain(found[0]!) === plain(base + name)) return `Linux distingue majuscules et accents. Le nom exact : ${found[0]}`
+    if (found.length && found.length < 4) return `Tu voulais dire : ${found.join(' ou ')} ?`
+    if (base) continue
+    const deeper = matches(m, '*/').flatMap((folder) => alike(m, folder, name)).filter((p) => isDir(m, m.user, p))
+    if (deeper.length === 1) return `Ce dossier est rangé plus loin : ${deeper[0]}`
     const desk = net.hosts?.poste
     if (desk && m.device !== 'poste' && home(desk, name)) return `Ce chemin existe sur ton poste, mais tu es sur ${m.hostname}. Reviens avec : exit`
   }
@@ -174,7 +190,8 @@ function runCommand(m: Machine, net: Network, command: Command, stdin: string[] 
 
   const lines: Line[] = []
   const orient = (to: Line[], paths: string[]) => {
-    const text = to.some((l) => l.tone === 'error' && l.text.endsWith(MISSING)) && astray(m, net, paths)
+    const lost = to.filter((l) => l.tone === 'error' && l.text.endsWith(MISSING))
+    const text = lost.length > 0 && (astray(m, net, paths.filter((p) => lost.some((l) => l.text.includes(p)))) ?? (words[0] === 'cd' && 'Pour voir ce qu’il y a ici : ls'))
     if (text) to.push({ text, tone: 'help' })
   }
   let out: { path: string; append: boolean } | null = null

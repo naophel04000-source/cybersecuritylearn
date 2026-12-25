@@ -200,7 +200,21 @@ describe('terminal', () => {
     expect(sh('echo ok > Documents/vu.txt')).toContain(lost)
     expect(sh('cat absent.txt')).not.toContain('Reviens')
     expect(sh('cd; cat Documents/absent.txt')).not.toContain('Reviens')
-    expect(sh('ls documents')).toContain('Linux distingue les majuscules : Documents')
+  })
+  it.each([
+    ['ls documents', 'Le nom exact : Documents'],
+    ['cd Images/vidéos', 'Le nom exact : Images/videos'],
+    ['cd Images/vidéo', 'Tu voulais dire : Images/videos ?'],
+    ['cd /Images/videos', 'Sans lui : Images/videos'],
+    ['cd vidéo', 'rangé plus loin : Images/videos'],
+    ['cd absent', 'Pour voir ce qu’il y a ici : ls'],
+  ])('oriente vers le bon nom : %s', (typed, hint) => {
+    sh('mkdir Images/videos')
+    expect(sh(typed)).toContain(hint)
+  })
+  it('ne prend pas un numéro pour un autre', () => {
+    sh('touch ticket-01.txt ticket-02.txt')
+    expect(sh('cat ticket-09.txt')).toBe('cat: ticket-09.txt: Aucun fichier ou dossier de ce type')
   })
   it('ne devine rien au hasard', () => expect(sh('cowsay salut')).toContain('Tape help'))
   it('Ctrl+C abandonne une question ou une ligne', () => {

@@ -88,7 +88,7 @@ const ls: Run = (ctx) => {
 
 const cd: Run = (ctx) => {
   const { machine, user, args } = ctx
-  if (args.length > 1) usage('trop d’arguments')
+  if (args.length > 1) usage(`trop d’arguments. Pour un dossier dans un autre, relie-les par / : ${args.map((a) => a.replace(/^\/+|\/+$/g, '')).join('/')}`)
   const memory = session(machine)
   const asked = args[0] ?? machine.home
   const to = asked === '-' ? (memory.previous ?? fail('pas de dossier précédent')) : asked
